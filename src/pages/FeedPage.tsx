@@ -1,4 +1,6 @@
-﻿import React, { useEffect, useMemo, useRef, useState } from "react";
+﻿// C:\HDUD_DATA\hdud-web-app\src\pages\FeedPage.tsx
+
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   buildFeedSnapshot,
@@ -7,7 +9,6 @@ import {
   type FeedSnapshot,
 } from "../services/feed.service";
 
-// ✅ Compat: cobre chaves antigas + chave oficial atual
 function getToken(): string | null {
   return (
     localStorage.getItem("access_token") ||
@@ -200,6 +201,18 @@ function isV01Version(v: any): boolean {
   return s.includes("0.1");
 }
 
+function isCanonicalV01Item(it: any): boolean {
+  return !!(
+    it &&
+    typeof it === "object" &&
+    it.actor &&
+    typeof it.actor === "object" &&
+    it.object &&
+    typeof it.object === "object" &&
+    typeof it.activity_at !== "undefined"
+  );
+}
+
 function pickItemsArray(r: any): any[] | null {
   if (!r) return null;
   if (Array.isArray(r?.items)) return r.items;
@@ -232,6 +245,23 @@ function coerceLegacyToV01(r: any, authorIdFallback?: number | null): FeedV01Res
     const title = it?.title || it?.object?.title || "(sem título)";
     const preview = it?.meta?.preview || it?.meta?.description || it?.object?.preview || null;
 
+    const socialCounts = it?.meta?.counts
+      ? {
+          likes: Number(it?.meta?.counts?.likes || 0),
+          comments: Number(it?.meta?.counts?.comments || 0),
+          reposts: Number(it?.meta?.counts?.shares || 0),
+          saves: 0,
+        }
+      : undefined;
+
+    const social =
+      it?.meta?.social || socialCounts
+        ? {
+            ...(it?.meta?.social || {}),
+            counts: socialCounts || it?.social?.counts || undefined,
+          }
+        : it?.social || {};
+
     return {
       actor: {
         author_id: Number(it?.meta?.author_id || actor.author_id || authorIdFallback || 0) || 0,
@@ -249,8 +279,8 @@ function coerceLegacyToV01(r: any, authorIdFallback?: number | null): FeedV01Res
         preview,
         meta: it?.meta || it?.object?.meta || {},
       },
-      social: it?.social || {},
-      score: it?.score,
+      social,
+      score: it?.score ?? it?.meta?.relevance_score ?? 0,
     };
   });
 
@@ -533,6 +563,7 @@ type FeedCardModel = {
   who: string;
   avatar_url: string | null;
   verb: string;
+  activityLabel?: string | null;
   kindLabel: string;
   kindRaw: string;
   title: string;
@@ -590,6 +621,7 @@ function buildCardFromV01(it: FeedV01Item, idx: number): FeedCardModel {
     who,
     avatar_url: it?.actor?.avatar_url || null,
     verb,
+    activityLabel: formatSocialVoice(it?.social),
     kindLabel,
     kindRaw,
     title,
@@ -617,6 +649,7 @@ function buildCardFromSnapshot(m: any, idx: number): FeedCardModel {
     who: "Autor",
     avatar_url: null,
     verb,
+    activityLabel: null,
     kindLabel: "Memória",
     kindRaw: "memory",
     title,
@@ -636,7 +669,6 @@ function buildCardFromSnapshot(m: any, idx: number): FeedCardModel {
   };
 }
 
-// ✅ cluster editorial por janela, não por adjacência rígida
 function buildRenderFeed(cards: FeedCardModel[]): FeedRenderItem[] {
   const result: FeedRenderItem[] = [];
   const used = new Set<number>();
@@ -807,7 +839,7 @@ function FeedCard({
   const reposts = safeCount(counts.reposts);
   const saves = safeCount(counts.saves);
 
-  const voice = formatSocialVoice(c.social);
+  const voice = c.activityLabel || formatSocialVoice(c.social);
   const friendOfLabel = c.social?.friendOf?.label ? String(c.social.friendOf.label) : null;
 
   const onActivate = () => onOpen(c.nav);
@@ -1190,75 +1222,131 @@ export default function FeedPage() {
     else setLoadingMore(true);
 
     try {
-      const qs = new URLSearchParams();
-      qs.set("v", "0.1");
-      qs.set("limit", "20");
-      if (mode === "append" && cursor) qs.set("cursor", cursor);
+      const requests: URLSearchParams[] = [];
 
-      const r = await withTimeout(fetchFeedDirect(qs, t), 6500, "Timeout do feed real. Usando fallback.");
-      debugFeed("direct feed response", r, "urlBase", getDirectFeedBase());
+      const qsV01 = new URLSearchParams();
+      qsV01.set("v", "0.1");
+      qsV01.set("limit", "20");
+      if (mode === "append" && cursor) qsV01.set("cursor", cursor);
+      requests.push(qsV01);
 
-      const itemsArr = pickItemsArray(r);
+      const qsDefault = new URLSearchParams();
+      qsDefault.set("limit", "24");
+      if (mode === "append" && cursor) qsDefault.set("cursor", cursor);
+      requests.push(qsDefault);
 
-      if (isV01Version(r?.version) && Array.isArray(itemsArr)) {
-        if (seq !== seqRef.current) return;
+      let lastResponse: any = null;
+      let lastError: Error | null = null;
 
-        const ranked = sortTimeThenScore(itemsArr as FeedV01Item[]);
-        const nextCursor = (r?.meta?.next_cursor || r?.meta?.cursor_next || r?.meta?.cursor || null) as any;
+      for (const requestQs of requests) {
+        try {
+          const r = await withTimeout(fetchFeedDirect(requestQs, t), 6500, "Timeout do feed real. Usando fallback.");
+          debugFeed("direct feed response", r, "qs", requestQs.toString(), "urlBase", getDirectFeedBase());
+          lastResponse = r;
 
-        if (mode === "replace") {
-          setFeedV01({
-            ...(r as FeedV01Response),
-            version: String(r?.version || "FEED_v0.1"),
-            items: ranked,
-          });
-        } else {
-          setFeedV01((prev) => {
-            const prevItems = prev?.items || [];
-            const merged = sortTimeThenScore([...prevItems, ...ranked]);
-            return prev
-              ? { ...prev, items: merged }
-              : ({ ...(r as FeedV01Response), items: merged } as FeedV01Response);
-          });
+          const itemsArr = pickItemsArray(r);
+
+          if (
+            isV01Version(r?.version) &&
+            Array.isArray(itemsArr) &&
+            itemsArr.length > 0 &&
+            itemsArr.every(isCanonicalV01Item)
+          ) {
+            if (seq !== seqRef.current) return;
+
+            const ranked = sortTimeThenScore(itemsArr as FeedV01Item[]);
+            const nextCursor = (r?.meta?.next_cursor || r?.meta?.cursor_next || r?.meta?.cursor || null) as any;
+
+            if (mode === "replace") {
+              setFeedV01({
+                ...(r as FeedV01Response),
+                version: String(r?.version || "FEED_v0.1"),
+                items: ranked,
+              });
+            } else {
+              setFeedV01((prev) => {
+                const prevItems = prev?.items || [];
+                const merged = sortTimeThenScore([...prevItems, ...ranked]);
+                return prev
+                  ? { ...prev, items: merged }
+                  : ({ ...(r as FeedV01Response), items: merged } as FeedV01Response);
+              });
+            }
+
+            setSnapshot(null);
+
+            const hm =
+              typeof r?.meta?.has_more === "boolean"
+                ? !!r.meta.has_more
+                : typeof r?.meta?.hasMore === "boolean"
+                ? !!r.meta.hasMore
+                : false;
+
+            setHasMore(hm);
+            setCursor(String(nextCursor || computeCursorFromItems(ranked) || "") || null);
+            return;
+          }
+
+          const coerced = coerceLegacyToV01(r, authorId);
+          if (coerced && Array.isArray(coerced.items)) {
+            if (seq !== seqRef.current) return;
+
+            const ranked = sortTimeThenScore(coerced.items || []);
+
+            if (mode === "replace") {
+              setFeedV01({ ...coerced, items: ranked });
+            } else {
+              setFeedV01((prev) => {
+                const prevItems = prev?.items || [];
+                const merged = sortTimeThenScore([...prevItems, ...ranked]);
+                return prev
+                  ? { ...prev, items: merged }
+                  : ({ ...coerced, items: merged } as FeedV01Response);
+              });
+            }
+
+            setSnapshot(null);
+
+            const hm =
+              typeof r?.meta?.has_more === "boolean"
+                ? !!r.meta.has_more
+                : typeof r?.meta?.hasMore === "boolean"
+                ? !!r.meta.hasMore
+                : false;
+
+            setHasMore(hm);
+            setCursor(
+              String(
+                r?.meta?.next_cursor ||
+                  r?.meta?.cursor_next ||
+                  r?.meta?.cursor ||
+                  computeCursorFromItems(ranked) ||
+                  ""
+              ) || null
+            );
+            return;
+          }
+        } catch (requestError: any) {
+          lastError =
+            requestError instanceof Error
+              ? requestError
+              : new Error(String(requestError || "Erro ao carregar feed"));
         }
-
-        setSnapshot(null);
-
-        const hm =
-          typeof r?.meta?.has_more === "boolean"
-            ? !!r.meta.has_more
-            : typeof r?.meta?.hasMore === "boolean"
-            ? !!r.meta.hasMore
-            : false;
-
-        setHasMore(hm);
-        setCursor(String(nextCursor || computeCursorFromItems(ranked) || "") || null);
-        return;
       }
 
-      const coerced = coerceLegacyToV01(r, authorId);
-      if (coerced) {
-        if (seq !== seqRef.current) return;
-
-        const ranked = sortTimeThenScore(coerced.items || []);
-        if (mode === "replace") setFeedV01({ ...coerced, items: ranked });
-        else {
-          setFeedV01((prev) => {
-            const prevItems = prev?.items || [];
-            const merged = sortTimeThenScore([...prevItems, ...ranked]);
-            return prev
-              ? { ...prev, items: merged }
-              : ({ ...coerced, items: merged } as FeedV01Response);
-          });
+      if (lastResponse && Array.isArray(pickItemsArray(lastResponse))) {
+        const coercedEmpty = coerceLegacyToV01(lastResponse, authorId);
+        if (coercedEmpty) {
+          if (seq !== seqRef.current) return;
+          setFeedV01({ ...coercedEmpty, items: [] });
+          setSnapshot(null);
+          setHasMore(false);
+          setCursor(null);
+          return;
         }
-
-        setSnapshot(null);
-        setHasMore(false);
-        setCursor(computeCursorFromItems(ranked));
-        return;
       }
 
-      throw new Error("Resposta do feed inválida (nem v0.1 nem legado compat).");
+      throw lastError || new Error("Resposta do feed inválida (nem v0.1 nem legado compat).");
     } catch (e: any) {
       if (seq !== seqRef.current) return;
 
@@ -1340,7 +1428,7 @@ export default function FeedPage() {
   const hintMode = useMemo(() => {
     if (loading) return "Atualizando…";
     if (!token) return "Entre para ver";
-    if (feedV01) return feedV01?.legacy ? "Real (API legacy→v0.1)" : "Real (API v0.1)";
+    if (feedV01) return feedV01?.legacy ? "Real (API /feed compat)" : "Real (API v0.1)";
     if (snapshot) return "Fallback ativo";
     return "Em breve";
   }, [loading, token, feedV01, snapshot]);
@@ -1400,38 +1488,18 @@ export default function FeedPage() {
     return () => el.removeEventListener("scroll", handler as any);
   }, [hasMore, loading, loadingMore, cursor]);
 
-  const layoutStyle: React.CSSProperties = useMemo(
+  const shellStyle: React.CSSProperties = useMemo(
     () => ({
-      display: "grid",
-      gridTemplateColumns: "320px minmax(560px, 1fr) 360px",
+      width: "100%",
+      maxWidth: "none",
+      margin: 0,
+      minWidth: 0,
+      height: "100%",
+      display: "flex",
+      flexDirection: "column",
       gap: 14,
-      alignItems: "start",
-      maxWidth: 1720,
-      margin: "0 auto",
-      flex: 1,
-      minHeight: 0,
-      overflow: "hidden",
-    }),
-    []
-  );
-
-  const cardShellStyle: React.CSSProperties = useMemo(
-    () => ({
-      border: "1px solid var(--hdud-border)",
-      background: "var(--hdud-surface)",
-      borderRadius: 18,
-      padding: 14,
-      boxShadow: "0 10px 30px rgba(0,0,0,0.18)",
-    }),
-    []
-  );
-
-  const sectionTitleStyle: React.CSSProperties = useMemo(
-    () => ({
-      fontWeight: 950,
-      letterSpacing: "-0.02em",
-      fontSize: 14,
-      marginBottom: 10,
+      paddingLeft: 0,
+      paddingRight: 0,
     }),
     []
   );
@@ -1445,119 +1513,91 @@ export default function FeedPage() {
         overflow: "hidden",
         display: "flex",
         flexDirection: "column",
+        width: "100%",
       }}
     >
-      <div
-        className="hdud-card"
-        style={{
-          padding: 16,
-          borderRadius: 18,
-          boxShadow: "0 12px 36px rgba(0,0,0,0.22)",
-          marginBottom: 14,
-          flexShrink: 0,
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 18, fontWeight: 1000, letterSpacing: "-0.03em" }}>
-              Feed — o presente narrativo
-            </div>
-            <div style={{ marginTop: 6, fontSize: 13, opacity: 0.78 }}>
-              Aqui a história humana está viva.{" "}
-              <span style={{ opacity: 0.9, fontWeight: 900 }}>{hintMode}</span>
+      <div style={shellStyle}>
+        <div
+          className="hdud-card"
+          style={{
+            padding: 16,
+            borderRadius: 18,
+            boxShadow: "0 12px 36px rgba(0,0,0,0.22)",
+            flexShrink: 0,
+            width: "100%",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: 18, fontWeight: 1000, letterSpacing: "-0.03em" }}>
+                Feed — o presente narrativo
+              </div>
+
+              <div style={{ marginTop: 6, fontSize: 13, opacity: 0.78 }}>
+                Aqui a história humana está viva.{" "}
+                <span style={{ opacity: 0.9, fontWeight: 900 }}>{hintMode}</span>
+              </div>
+
+              <div style={{ marginTop: 10, display: "flex", gap: 10, flexWrap: "wrap" }}>
+                <Badge text={headerName} tone="neutral" icon="👤" />
+                <Badge text="suas publicações + atividade social" tone="accent" icon="◎" />
+                <Badge text={`${storyCounts.memories} memórias`} tone="soft" icon="📝" />
+                <Badge text={`${storyCounts.chapters} capítulos`} tone="soft" icon="📘" />
+                {recentPulse > 0 ? (
+                  <Badge text={`${recentPulse} movimentos recentes`} tone="accent" icon="◎" />
+                ) : null}
+                {topEnergy ? <Badge text={topEnergy.text} tone="hot" icon={topEnergy.emoji} /> : null}
+              </div>
+
+              <div style={{ marginTop: 12, fontSize: 12.5, opacity: 0.8, lineHeight: 1.45 }}>
+                {editorialPulseText}
+              </div>
             </div>
 
-            <div style={{ marginTop: 10, display: "flex", gap: 10, flexWrap: "wrap" }}>
-              <Badge text={headerName} tone="neutral" icon="👤" />
-              <Badge text={`${storyCounts.memories} memórias`} tone="soft" icon="📝" />
-              <Badge text={`${storyCounts.chapters} capítulos`} tone="soft" icon="📘" />
-              {recentPulse > 0 ? (
-                <Badge text={`${recentPulse} movimentos recentes`} tone="accent" icon="◎" />
-              ) : null}
-              {topEnergy ? <Badge text={topEnergy.text} tone="hot" icon={topEnergy.emoji} /> : null}
-            </div>
-
-            <div style={{ marginTop: 12, fontSize: 12.5, opacity: 0.8, lineHeight: 1.45 }}>
-              {editorialPulseText}
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "flex-end" }}>
+              {!token ? (
+                <button className="hdud-btn hdud-btn-primary" onClick={() => navigate("/login")} title="Entrar">
+                  Entrar
+                </button>
+              ) : (
+                <button
+                  className="hdud-btn"
+                  onClick={() => {
+                    if (loading) return;
+                    void load("replace");
+                  }}
+                  disabled={loading}
+                  title="Atualizar"
+                >
+                  {loading ? "Atualizando…" : "Atualizar"}
+                </button>
+              )}
             </div>
           </div>
 
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", justifyContent: "flex-end" }}>
-            {!token ? (
-              <button className="hdud-btn hdud-btn-primary" onClick={() => navigate("/login")} title="Entrar">
-                Entrar
-              </button>
-            ) : (
-              <button
-                className="hdud-btn"
-                onClick={() => {
-                  if (loading) return;
-                  void load("replace");
-                }}
-                disabled={loading}
-                title="Atualizar"
-              >
-                {loading ? "Atualizando…" : "Atualizar"}
-              </button>
-            )}
-          </div>
+          {error ? (
+            <div className="hdud-alert hdud-alert-warn" style={{ marginTop: 14 }}>
+              <div style={{ fontWeight: 950, marginBottom: 4 }}>
+                {feedV01 ? "Aviso" : "Não consegui abrir seu Feed real"}
+              </div>
+              <div style={{ opacity: 0.88 }}>{error}</div>
+              <div style={{ marginTop: 10, display: "flex", gap: 10, flexWrap: "wrap" }}>
+                <button className="hdud-btn hdud-btn-primary" onClick={() => void load("replace")} disabled={loading}>
+                  Tentar novamente
+                </button>
+                <button className="hdud-btn" onClick={() => navigate("/dashboard")}>
+                  Ir para Dashboard
+                </button>
+              </div>
+            </div>
+          ) : null}
+
+          {!token ? (
+            <div className="hdud-alert hdud-alert-warn" style={{ marginTop: 14 }}>
+              Você ainda não entrou. Faça login para ver seu presente narrativo.
+            </div>
+          ) : null}
         </div>
-
-        {error ? (
-          <div className="hdud-alert hdud-alert-warn" style={{ marginTop: 14 }}>
-            <div style={{ fontWeight: 950, marginBottom: 4 }}>
-              {feedV01 ? "Aviso" : "Não consegui abrir seu Feed real"}
-            </div>
-            <div style={{ opacity: 0.88 }}>{error}</div>
-            <div style={{ marginTop: 10, display: "flex", gap: 10, flexWrap: "wrap" }}>
-              <button className="hdud-btn hdud-btn-primary" onClick={() => void load("replace")} disabled={loading}>
-                Tentar novamente
-              </button>
-              <button className="hdud-btn" onClick={() => navigate("/dashboard")}>
-                Ir para Dashboard
-              </button>
-            </div>
-          </div>
-        ) : null}
-
-        {!token ? (
-          <div className="hdud-alert hdud-alert-warn" style={{ marginTop: 14 }}>
-            Você ainda não entrou. Faça login para ver seu presente narrativo.
-          </div>
-        ) : null}
-      </div>
-
-      <div style={layoutStyle}>
-        <aside style={{ position: "sticky", top: 0, alignSelf: "start" }}>
-          <div style={cardShellStyle}>
-            <div style={sectionTitleStyle}>Criar</div>
-
-            <div style={{ display: "grid", gap: 10 }}>
-              <button className="hdud-btn hdud-btn-primary" onClick={() => navigate("/memories")} title="Memórias">
-                Memória →
-              </button>
-              <button className="hdud-btn" onClick={() => navigate("/chapters")} title="Capítulos">
-                Capítulo →
-              </button>
-              <button className="hdud-btn" onClick={() => navigate("/timeline")} title="Timeline">
-                Timeline →
-              </button>
-            </div>
-
-            <div style={{ marginTop: 14, borderTop: "1px solid var(--hdud-border)", paddingTop: 12 }}>
-              <div style={{ fontWeight: 950, fontSize: 13 }}>Modo</div>
-              <div style={{ marginTop: 8, display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <Badge text={hintMode} tone={snapshot ? "soft" : "accent"} />
-                <Badge text="editorial-grade" tone="neutral" />
-                <Badge text="rede em formação" tone="neutral" />
-              </div>
-
-              <div style={{ marginTop: 10, fontSize: 12, opacity: 0.78, lineHeight: 1.35 }}>
-                O feed agora combina movimento, agrupamento coerente e descoberta com acabamento mais próximo de produto global.
-              </div>
-            </div>
-          </div>
-        </aside>
 
         <section
           style={{
@@ -1567,31 +1607,32 @@ export default function FeedPage() {
             overflow: "hidden",
             display: "flex",
             flexDirection: "column",
+            width: "100%",
           }}
         >
           <div
             style={{
               borderRadius: 18,
-              border: "1px solid var(--hdud-border)",
-              background: "transparent",
-              flex: 1,
               minHeight: 0,
+              height: "100%",
               overflow: "hidden",
+              background: "transparent",
+              width: "100%",
             }}
           >
             <div
               ref={feedScrollRef}
               style={{
-                flex: 1,
-                minHeight: 0,
                 height: "100%",
+                minHeight: 0,
                 overflowY: "auto",
-                paddingRight: 6,
+                paddingRight: 0,
                 paddingBottom: 8,
                 scrollBehavior: "smooth",
+                width: "100%",
               }}
             >
-              <div style={{ display: "grid", gap: 12 }}>
+              <div style={{ display: "grid", gap: 12, width: "100%" }}>
                 {loading ? (
                   <>
                     <SkeletonCard />
@@ -1601,12 +1642,24 @@ export default function FeedPage() {
                 ) : cards === null ? (
                   <div className="hdud-muted-sm">Entre para ver seu feed.</div>
                 ) : cards.length === 0 ? (
-                  <div className="hdud-card" style={{ padding: 14, borderRadius: 18 }}>
-                    <div style={{ fontWeight: 950, marginBottom: 6 }}>Seu feed ainda está quieto…</div>
-                    <div style={{ opacity: 0.8, fontSize: 13, lineHeight: 1.35 }}>
-                      Crie ou edite uma memória ou capítulo para o feed ganhar vida.
+                  <div
+                    className="hdud-card"
+                    style={{
+                      padding: 24,
+                      borderRadius: 18,
+                      border: "1px solid var(--hdud-border)",
+                      background: "var(--hdud-surface)",
+                      boxShadow: "0 12px 30px rgba(0,0,0,0.16)",
+                      width: "100%",
+                    }}
+                  >
+                    <div style={{ fontWeight: 1000, fontSize: 18, letterSpacing: "-0.02em" }}>
+                      Seu feed ainda está quieto…
                     </div>
-                    <div style={{ marginTop: 12, display: "flex", gap: 10, flexWrap: "wrap" }}>
+                    <div style={{ marginTop: 8, opacity: 0.8, fontSize: 13, lineHeight: 1.45 }}>
+                      Crie ou publique uma memória ou capítulo para o feed ganhar vida social.
+                    </div>
+                    <div style={{ marginTop: 14, display: "flex", gap: 10, flexWrap: "wrap" }}>
                       <button className="hdud-btn hdud-btn-primary" onClick={() => navigate("/memories")}>
                         Ir para Memórias
                       </button>
@@ -1641,11 +1694,11 @@ export default function FeedPage() {
                           O feed continua trazendo novas atividades conforme você avança.
                         </div>
                       </div>
-                    ) : (
+                    ) : cards.length > 0 ? (
                       <div style={{ textAlign: "center", padding: "8px 0", opacity: 0.7, fontSize: 12 }}>
                         você chegou ao fim das atualizações
                       </div>
-                    )}
+                    ) : null}
 
                     {loadingMore ? <SkeletonCard /> : null}
                   </>
@@ -1655,75 +1708,30 @@ export default function FeedPage() {
           </div>
         </section>
 
-        <aside style={{ position: "sticky", top: 0, alignSelf: "start" }}>
-          <div style={{ display: "grid", gap: 14 }}>
-            <div style={cardShellStyle}>
-              <div style={sectionTitleStyle}>Insights</div>
-
-              <div style={{ display: "grid", gap: 10 }}>
-                <div
-                  className="hdud-card"
-                  style={{ padding: 12, borderRadius: 16, boxShadow: "0 10px 26px rgba(0,0,0,0.16)" }}
-                >
-                  <div style={{ fontWeight: 950, fontSize: 13 }}>Sua jornada</div>
-                  <div style={{ marginTop: 6, display: "flex", gap: 10, flexWrap: "wrap" }}>
-                    <Badge text={`${storyCounts.memories} memórias`} tone="soft" icon="📝" />
-                    <Badge text={`${storyCounts.chapters} capítulos`} tone="soft" icon="📘" />
-                  </div>
-                  <div style={{ marginTop: 8, fontSize: 12, opacity: 0.78, lineHeight: 1.35 }}>
-                    Ranking: <b>recency + action_weight + social_signal</b>.
-                  </div>
-                </div>
-
-                <div
-                  className="hdud-card"
-                  style={{ padding: 12, borderRadius: 16, boxShadow: "0 10px 26px rgba(0,0,0,0.16)" }}
-                >
-                  <div style={{ fontWeight: 950, fontSize: 13 }}>Rede em formação</div>
-                  <div style={{ marginTop: 8, fontSize: 12, opacity: 0.8, lineHeight: 1.35 }}>
-                    O feed já sugere descoberta, movimento e agrupamento editorial usando os sinais atuais do backend.
-                  </div>
-                  <div style={{ marginTop: 10, display: "flex", gap: 10, flexWrap: "wrap" }}>
-                    <Badge text="descoberta" tone="accent" />
-                    <Badge text="agrupamento" tone="neutral" />
-                    <Badge text="movimento" tone="neutral" />
-                  </div>
-                </div>
-
-                <div
-                  className="hdud-card"
-                  style={{ padding: 12, borderRadius: 16, boxShadow: "0 10px 26px rgba(0,0,0,0.16)" }}
-                >
-                  <div style={{ fontWeight: 950, fontSize: 13 }}>Próximo salto</div>
-                  <div style={{ marginTop: 8, fontSize: 12, opacity: 0.8, lineHeight: 1.35 }}>
-                    Base pronta para trilhos futuros como <b>/feed/home</b>, <b>/feed/network</b> e <b>/feed/global</b>.
-                  </div>
-                  <div style={{ marginTop: 10, display: "flex", gap: 10, flexWrap: "wrap" }}>
-                    <Badge text="feed v0.5 estrutural" tone="accent" />
-                    <Badge text="sensação de rede" tone="neutral" />
-                  </div>
-                </div>
-              </div>
+        {DEBUG_FEED ? (
+          <div
+            className="hdud-card"
+            style={{
+              padding: 14,
+              borderRadius: 18,
+              boxShadow: "0 10px 26px rgba(0,0,0,0.16)",
+              flexShrink: 0,
+            }}
+          >
+            <div style={{ fontWeight: 950, marginBottom: 8 }}>Debug</div>
+            <div style={{ fontSize: 12, opacity: 0.8, lineHeight: 1.4 }}>
+              token: <b>{token ? "ok" : "null"}</b>
+              <br />
+              authorId: <b>{authorId ?? "null"}</b>
+              <br />
+              hasMore: <b>{String(hasMore)}</b>
+              <br />
+              cursor: <b>{cursor ?? "null"}</b>
+              <br />
+              feedBase: <b>{getDirectFeedBase()}</b>
             </div>
-
-            {DEBUG_FEED ? (
-              <div style={cardShellStyle}>
-                <div style={sectionTitleStyle}>Debug</div>
-                <div style={{ fontSize: 12, opacity: 0.8, lineHeight: 1.4 }}>
-                  token: <b>{token ? "ok" : "null"}</b>
-                  <br />
-                  authorId: <b>{authorId ?? "null"}</b>
-                  <br />
-                  hasMore: <b>{String(hasMore)}</b>
-                  <br />
-                  cursor: <b>{cursor ?? "null"}</b>
-                  <br />
-                  feedBase: <b>{getDirectFeedBase()}</b>
-                </div>
-              </div>
-            ) : null}
           </div>
-        </aside>
+        ) : null}
       </div>
     </div>
   );

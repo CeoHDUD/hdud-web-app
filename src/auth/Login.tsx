@@ -1,4 +1,5 @@
-﻿import React, { useEffect, useMemo, useState } from "react";
+﻿// C:\HDUD_DATA\hdud-web-app\src\auth\Login.tsx
+import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   HDUD_AUTH_NOTICE_KEY,
@@ -201,7 +202,10 @@ export default function Login({ onLoggedIn }: Props) {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({
+          email: email.trim(),
+          password,
+        }),
       });
 
       if (!res.ok) {
@@ -221,7 +225,9 @@ export default function Login({ onLoggedIn }: Props) {
       const user = data.user ?? {};
       const authorId = user.authorId ?? user.author_id ?? null;
 
-      if (!accessToken) throw new Error("Login retornou sem access token.");
+      if (!accessToken) {
+        throw new Error("Login retornou sem access token.");
+      }
 
       setAuthTokens(String(accessToken), refreshToken ? String(refreshToken) : undefined);
 
@@ -507,12 +513,7 @@ export default function Login({ onLoggedIn }: Props) {
       >
         {showIntro ? (
           <div className="hdud-intro-overlay" aria-hidden="true">
-            <svg
-              className="hdud-intro-nautilus"
-              viewBox="0 0 600 600"
-              width="1500"
-              height="1500"
-            >
+            <svg className="hdud-intro-nautilus" viewBox="0 0 600 600" width="1500" height="1500">
               <path
                 d="M304 302c0-16-13-29-29-29-18 0-33 15-33 33 0 22 18 40 40 40 27 0 49-22 49-49 0-33-27-60-60-60-41 0-74 33-74 74 0 50 41 91 91 91 62 0 112-50 112-112 0-76-62-138-138-138-92 0-166 74-166 166 0 111 90 201 201 201 133 0 241-108 241-241"
                 fill="none"
@@ -626,13 +627,7 @@ export default function Login({ onLoggedIn }: Props) {
                 animationDelay: `${index * 0.35}s`,
               }}
             >
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "flex-start",
-                  gap: 10,
-                }}
-              >
+              <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
                 <div
                   style={{
                     width: 8,
@@ -754,8 +749,8 @@ export default function Login({ onLoggedIn }: Props) {
                     textShadow: "0 6px 20px rgba(255,255,255,0.28)",
                   }}
                 >
-                  Um ecossistema vivo onde memórias, capítulos e identidade se organizam em
-                  narrativa, legado e valor.
+                  Um ecossistema vivo onde memórias, capítulos e identidade se organizam em narrativa,
+                  legado e valor.
                 </p>
               </div>
             </div>
@@ -974,14 +969,31 @@ export default function Login({ onLoggedIn }: Props) {
                       letterSpacing: 0.2,
                       cursor: canSubmit ? "pointer" : "not-allowed",
                       transition: "transform 120ms ease, filter 120ms ease, box-shadow 120ms ease",
-                      boxShadow: canSubmit
-                        ? "0 18px 40px rgba(11, 79, 138, 0.26)"
-                        : "none",
+                      boxShadow: canSubmit ? "0 18px 40px rgba(11, 79, 138, 0.26)" : "none",
                     }}
                   >
                     {loading ? "Entrando..." : "Entrar"}
                   </button>
                 </form>
+
+                <button
+                  type="button"
+                  onClick={() => navigate("/signup")}
+                  style={{
+                    width: "100%",
+                    height: 48,
+                    marginTop: 12,
+                    borderRadius: 16,
+                    border: `1px solid ${ui.borderStrong}`,
+                    background: "rgba(255,255,255,0.62)",
+                    color: ui.ink,
+                    fontWeight: 700,
+                    fontSize: 14,
+                    cursor: "pointer",
+                  }}
+                >
+                  Criar novo usuário
+                </button>
 
                 <div
                   style={{

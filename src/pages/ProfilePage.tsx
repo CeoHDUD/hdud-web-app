@@ -18,33 +18,44 @@ function norm(v: string): string | null {
 }
 
 /**
- * ✅ Resolve URL de avatar de forma CANÔNICA:
+ * ✅ Resolve URL de avatar de forma CANÔNICA e SEGURA:
  * - Se vier absoluta (http/https): mantém
- * - Se vier "/cdn/...": aponta SEMPRE para API_BASE_URL (4000), nunca para 5173
- * - Se vier outros "/...":
- *    - se existir VITE_API_BASE_URL, também prefixa com API (DEV-safe)
- *    - senão usa origin atual (prod/proxy)
+ * - Se vier "/cdn/...": aponta para API_BASE_URL
+ * - Se vier outros "/...": aponta para API_BASE_URL
+ * - Qualquer valor relativo/parcial vira string vazia
  */
 function toAbsoluteCdnUrl(v: string): string {
   const s = (v ?? "").trim();
   if (!s) return "";
-  if (/^https?:\/\/.+/i.test(s)) return s;
+
+  const lower = s.toLowerCase();
+
+  if (lower === "null" || lower === "undefined" || lower === "false") {
+    return "";
+  }
+
+  if (/^https?:\/\/.+/i.test(s)) {
+    return s
+      .replace("http://localhost", "http://127.0.0.1")
+      .replace("https://localhost", "https://127.0.0.1");
+  }
 
   const API_BASE_URL =
-    (import.meta as any).env?.VITE_API_BASE_URL || "";
+    (import.meta as any).env?.VITE_API_BASE_URL || "http://127.0.0.1:4000";
 
   if (s.startsWith("/cdn/")) {
-    const base = API_BASE_URL || "http://127.0.0.1:4000";
-    return `${base}${s}`;
+    return `${API_BASE_URL.replace("localhost", "127.0.0.1")}${s}`;
   }
 
   if (s.startsWith("/")) {
-    // DEV: preferir backend, se informado
-    if (API_BASE_URL && API_BASE_URL.trim()) return `${API_BASE_URL}${s}`;
-    return `${window.location.origin}${s}`;
+    return `${API_BASE_URL.replace("localhost", "127.0.0.1")}${s}`;
   }
 
-  return s;
+  // ❌ bloqueia tudo que for relativo/fragmentado:
+  // avatar?v=...
+  // foto.png
+  // uploads/avatar.jpg
+  return "";
 }
 
 type AvatarCheckState = "idle" | "checking" | "ok" | "fail";
@@ -150,8 +161,13 @@ export default function ProfilePage() {
       return;
     }
 
-    // ✅ fix: /cdn/... aponta para API_BASE
     const u = toAbsoluteCdnUrl(raw);
+
+    if (!u) {
+      setAvatarCheck("fail");
+      setAvatarHint("URL de avatar inválida ou incompleta.");
+      return;
+    }
 
     setAvatarCheck("checking");
 
@@ -223,7 +239,6 @@ export default function ProfilePage() {
         avatarUrl: av,
       };
 
-      // valida silenciosamente o avatar
       setAvatarCheck("idle");
       setAvatarHint(null);
       if (av?.trim()) {
@@ -264,7 +279,6 @@ export default function ProfilePage() {
         name_public: norm(namePublic),
         bio_short: norm(bioShort),
         location: norm(location),
-        // ✅ avatar_url removido: agora é gerenciado via upload/backend
       };
 
       await apiPut("/me/profile", payload);
@@ -287,7 +301,6 @@ export default function ProfilePage() {
     }
   }
 
-  // ✅ Token compat (igual ao padrão do app)
   function getAnyToken(): string | null {
     return (
       localStorage.getItem("HDUD_TOKEN") ||
@@ -348,7 +361,6 @@ export default function ProfilePage() {
         throw new Error("Upload OK, mas avatar_url não retornou.");
       }
 
-      // Atualiza UI local imediatamente
       setAvatarUrl(newUrl);
       setAvatarCheck("idle");
       setAvatarHint(null);
@@ -356,14 +368,12 @@ export default function ProfilePage() {
 
       window.dispatchEvent(new CustomEvent("hdud:profile-updated"));
 
-      // Recarrega /me/profile para manter consistência do backend
       const cancelled = { current: false };
       await load(cancelled);
 
       setStatus("Avatar enviado ✅");
       setTimeout(() => setStatus(null), 1800);
 
-      // ✅ UX: limpa seleção do arquivo após sucesso
       setSelectedFile(null);
     } catch (e: any) {
       setUploadError(e?.message || "Falha no upload do avatar.");
@@ -425,7 +435,6 @@ export default function ProfilePage() {
   return (
     <div className="hdud-page">
       <div className="hdud-card">
-        {/* Header: identidade sem avatar (avatar é no topo/AppShell) */}
         <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
           <div style={{ flex: 1 }}>
             <h1 className="hdud-title" style={{ marginBottom: 4 }}>
@@ -610,10 +619,9 @@ export default function ProfilePage() {
                       </div>
                     )}
 
-                    {/* ✅ Sem input editável de URL (evita retrabalho e bug de extensão) */}
                     {avatarUrl?.trim() ? (
                       <div style={{ opacity: 0.6, fontSize: 12 }}>
-                        Atual: <code>{avatarAbsolute}</code>
+                        Atual: <code>{avatarAbsolute || "(inválida)"}</code>
                       </div>
                     ) : (
                       <div style={{ opacity: 0.6, fontSize: 12 }}>Nenhum avatar enviado ainda.</div>

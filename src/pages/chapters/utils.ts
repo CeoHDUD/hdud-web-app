@@ -77,7 +77,48 @@ export function daysAgoLabel(fromIso: string): string {
 }
 
 export function toStatus(v: any): ChapterStatus {
-  return v === "PUBLIC" ? "PUBLIC" : "DRAFT";
+  if (v == null) return "DRAFT";
+
+  const raw =
+    typeof v === "object"
+      ? v.status ??
+        v.chapter_status ??
+        v.chapterStatus ??
+        v.publication_status ??
+        v.publicationStatus ??
+        v.state ??
+        v.value ??
+        null
+      : v;
+
+  const normalized = String(raw ?? "")
+    .trim()
+    .toUpperCase();
+
+  if (!normalized) return "DRAFT";
+
+  if (
+    normalized === "PUBLIC" ||
+    normalized === "PUBLISHED" ||
+    normalized === "PUBLISH" ||
+    normalized === "SHARED"
+  ) {
+    return "PUBLIC";
+  }
+
+  if (
+    normalized === "DRAFT" ||
+    normalized === "RASCUNHO" ||
+    normalized === "PRIVATE" ||
+    normalized === "PRIVADO" ||
+    normalized === "UNPUBLISHED" ||
+    normalized === "ARCHIVED" ||
+    normalized === "ARCHIVE"
+  ) {
+    return "DRAFT";
+  }
+
+  return "DRAFT";
 }
 
 export function unwrapList(data: any): ApiChapterListItem[] | null {
@@ -109,13 +150,42 @@ export function unwrapDetail(data: any): ApiChapterDetail | any | null {
 
   if (chapter && cur) {
     const merged = { ...(chapter as any) };
-    const content = cur.content ?? cur.body ?? cur.text ?? cur.chapter_body ?? cur.chapterBody ?? null;
+
+    const content =
+      cur.content ??
+      cur.body ??
+      cur.text ??
+      cur.chapter_body ??
+      cur.chapterBody ??
+      null;
+
     if (content != null) {
       merged.body = content;
       merged.content = content;
     }
-    if (cur.version_id != null && merged.current_version_id == null) merged.current_version_id = cur.version_id;
-    if (cur.id != null && merged.current_version_id == null) merged.current_version_id = cur.id;
+
+    if (cur.version_id != null && merged.current_version_id == null) {
+      merged.current_version_id = cur.version_id;
+    }
+
+    if (cur.id != null && merged.current_version_id == null) {
+      merged.current_version_id = cur.id;
+    }
+
+    if (merged.status == null) {
+      merged.status =
+        cur.status ??
+        cur.chapter_status ??
+        cur.chapterStatus ??
+        cur.publication_status ??
+        cur.publicationStatus ??
+        null;
+    }
+
+    if (merged.published_at == null) {
+      merged.published_at = cur.published_at ?? cur.publishedAt ?? null;
+    }
+
     return merged;
   }
 

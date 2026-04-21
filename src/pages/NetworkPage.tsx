@@ -1,6 +1,6 @@
 // C:\HDUD_DATA\hdud-web-app\src\pages\NetworkPage.tsx
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 
 // ============================
 // Helpers API
@@ -56,15 +56,23 @@ function toAbsUrl(input?: string | null): string | null {
   const s = String(input || "").trim();
   if (!s) return null;
 
+  const lower = s.toLowerCase();
+  if (lower === "null" || lower === "undefined" || lower === "false") {
+    return null;
+  }
+
   if (/^https?:\/\//i.test(s)) {
     return s
       .replace("http://localhost", "http://127.0.0.1")
       .replace("https://localhost", "https://127.0.0.1");
   }
 
-  const base = apiBase().replace("localhost", "127.0.0.1");
-  if (s.startsWith("/")) return `${base}${s}`;
-  return `${base}/${s}`;
+  if (s.startsWith("/")) {
+    const base = apiBase().replace("localhost", "127.0.0.1");
+    return `${base}${s}`;
+  }
+
+  return null;
 }
 
 function getInitials(name: string) {
@@ -79,11 +87,113 @@ function getInitials(name: string) {
   return (parts[0].slice(0, 1) + parts[1].slice(0, 1)).toUpperCase();
 }
 
+function formatMutualConnections(value: number) {
+  const count = Number(value || 0);
+  if (count <= 0) return "Sem conexões em comum por enquanto";
+  return `${count} conex${count === 1 ? "ão" : "ões"} em comum`;
+}
+
+function buildHumanizedMutualText(personName: string, mutualConnections: number, names: string[]) {
+  const count = Number(mutualConnections || 0);
+  const safeNames = Array.isArray(names)
+    ? names.map((x) => String(x || "").trim()).filter(Boolean)
+    : [];
+
+  if (count <= 0) {
+    return "Novas conexões para iniciar sua rede";
+  }
+
+  if (safeNames.length === 0) {
+    return formatMutualConnections(count);
+  }
+
+  if (count === 1) {
+    return `Você e ${safeNames[0]} conhecem ${personName}`;
+  }
+
+  if (count === 2 && safeNames.length >= 2) {
+    return `Você, ${safeNames[0]} e ${safeNames[1]} conhecem ${personName}`;
+  }
+
+  return `Conectados por ${safeNames[0]} e mais ${count - 1}`;
+}
+
+function buildCompactOrbitNote(mutualConnections: number, names: string[]) {
+  const count = Number(mutualConnections || 0);
+  const safeNames = Array.isArray(names)
+    ? names.map((x) => String(x || "").trim()).filter(Boolean)
+    : [];
+
+  if (count <= 0) {
+    return "Afinidade narrativa em crescimento";
+  }
+
+  if (safeNames.length > 0) {
+    if (count === 1) return `Conexão via ${safeNames[0]}`;
+    return `Conexão via ${safeNames[0]} +${count - 1}`;
+  }
+
+  return formatMutualConnections(count);
+}
+
+function buildReasonLabel(person: PersonLike) {
+  if (person.mutualConnections > 0 && person.mutualPreviewNames.length > 0) {
+    if (person.mutualConnections === 1) {
+      return `Vocês compartilham ${person.mutualPreviewNames[0]} na rede`;
+    }
+    return `${person.mutualConnections} conexões em comum`;
+  }
+
+  if (person.recentActivityLabel) {
+    return person.recentActivityLabel;
+  }
+
+  if (person.totalMemories > 0) {
+    return `${person.totalMemories} mem${person.totalMemories === 1 ? "ória" : "órias"} publicadas`;
+  }
+
+  return person.reason || "Sugestão baseada em afinidade narrativa.";
+}
+
+function buildSignalsFromPerson(person: PersonLike) {
+  const items: string[] = [];
+
+  if (person.mutualConnections > 0) {
+    items.push(`${person.mutualConnections} em comum`);
+  }
+
+  if (person.recentActivityLabel) {
+    items.push(person.recentActivityLabel);
+  }
+
+  if (person.totalMemories > 0) {
+    items.push(`${person.totalMemories} mem${person.totalMemories === 1 ? "ória" : "órias"}`);
+  }
+
+  if (items.length === 0) {
+    items.push("Narrativa ativa");
+  }
+
+  return items.slice(0, 3);
+}
+
+function pluralizePessoa(value: number) {
+  return `${value} pessoa${value === 1 ? "" : "s"}`;
+}
+
+function clampPercent(value: number) {
+  if (!Number.isFinite(value)) return 0;
+  if (value < 0) return 0;
+  if (value > 100) return 100;
+  return value;
+}
+
 // ============================
 // Tipos
 // ============================
 
 type PresenceStatus = "Alta" | "Moderada" | "Inicial";
+type RelationState = "invitable" | "connected" | "pending_sent" | "pending_received";
 
 type NetworkSummary = {
   followers: number;
@@ -94,6 +204,14 @@ type NetworkSummary = {
   presenceStatus: PresenceStatus;
 };
 
+type PersonLike = {
+  mutualConnections: number;
+  mutualPreviewNames: string[];
+  recentActivityLabel?: string;
+  totalMemories: number;
+  reason: string;
+};
+
 type Person = {
   id: number;
   name: string;
@@ -102,8 +220,20 @@ type Person = {
   location?: string;
   signals: string[];
   reason: string;
+  reasonLabel: string;
+  reasons: string[];
+  primaryReason: string;
   preview: string;
   isFollowing: boolean;
+  email?: string;
+  relationState: RelationState;
+  mutualConnections: number;
+  mutualPreviewNames: string[];
+  mutualHumanizedText: string;
+  orbitNote: string;
+  totalMemories: number;
+  recentActivityLabel?: string;
+  score: number;
 };
 
 type VanityItem = {
@@ -119,6 +249,22 @@ type OrbitItem = {
   initials: string;
   note: string;
   createdAt: string;
+};
+
+type SmartInsight = {
+  id: number;
+  title: string;
+  subtitle: string;
+  tone: "default" | "positive";
+};
+
+type ProgressMeta = {
+  totalConnections: number;
+  nextMilestone: number;
+  remainingToMilestone: number;
+  progressPercent: number;
+  title: string;
+  subtitle: string;
 };
 
 type ApiSummary = Partial<{
@@ -143,9 +289,26 @@ type ApiSuggestion = Partial<{
   avatar_url: string | null;
   isFollowing: boolean;
   is_following: boolean | number;
+  follows_me: boolean | number;
+  has_pending_invite_from_me: boolean | number;
+  has_pending_invite_to_me: boolean | number;
   signals: string[];
   reason: string;
   preview: string;
+  memory_preview: string;
+  email: string;
+  mutual_connections: number;
+  mutual_count: number;
+  mutual_preview_names: string[] | string;
+  mutual_names: string[] | string;
+  total_memories: number;
+  memory_count: number;
+  recent_activity_label: string | null;
+  last_memory_created_at: string | null;
+  last_activity_at: string | null;
+  reasons: string[];
+  primary_reason: string;
+  score: number;
 }>;
 
 // ============================
@@ -168,19 +331,38 @@ function normalizeSummary(input: ApiSummary | null | undefined): NetworkSummary 
   };
 }
 
+function normalizeMutualPreviewNames(
+  value: ApiSuggestion["mutual_preview_names"] | ApiSuggestion["mutual_names"]
+): string[] {
+  if (Array.isArray(value)) {
+    return value
+      .map((x) => String(x || "").trim())
+      .filter(Boolean)
+      .slice(0, 3);
+  }
+
+  const raw = String(value || "").trim();
+  if (!raw) return [];
+
+  return raw
+    .split("|")
+    .map((x) => String(x || "").trim())
+    .filter(Boolean)
+    .slice(0, 3);
+}
+
+function normalizeReasons(value: ApiSuggestion["reasons"]): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.map((x) => String(x || "").trim()).filter(Boolean).slice(0, 4);
+}
+
 function normalizeSuggestion(item: ApiSuggestion, index: number): Person {
   const id = Number(item?.id ?? item?.author_id ?? 0);
   const name =
-    String(
-      item?.name ||
-        item?.display_name ||
-        item?.name_public ||
-        `Pessoa ${index + 1}`
-    ).trim() || `Pessoa ${index + 1}`;
+    String(item?.name || item?.display_name || item?.name_public || `Pessoa ${index + 1}`).trim() ||
+    `Pessoa ${index + 1}`;
 
-  const headline = String(item?.headline || item?.bio_short || "História em construção na HDUD.")
-    .trim();
-
+  const headline = String(item?.headline || item?.bio_short || "História em construção na HDUD.").trim();
   const location = String(item?.location || "").trim();
   const avatar = toAbsUrl(item?.avatar_url ?? item?.avatar ?? null);
 
@@ -189,18 +371,51 @@ function normalizeSuggestion(item: ApiSuggestion, index: number): Person {
       ? item.isFollowing
       : Boolean(Number(item?.is_following || 0));
 
-  const signals =
-    Array.isArray(item?.signals) && item.signals.length > 0
-      ? item.signals.map((x) => String(x))
-      : ["Narrativa ativa"];
+  const followsMe = Boolean(Number(item?.follows_me || 0));
+  const pendingSent = Boolean(Number(item?.has_pending_invite_from_me || 0));
+  const pendingReceived = Boolean(Number(item?.has_pending_invite_to_me || 0));
+  const mutualConnections = Number((item?.mutual_count ?? item?.mutual_connections) || 0);
+  const mutualPreviewNames = normalizeMutualPreviewNames(
+    item?.mutual_names ?? item?.mutual_preview_names
+  );
+  const totalMemories = Number((item?.memory_count ?? item?.total_memories) || 0);
+  const recentActivityLabel = String(item?.recent_activity_label || "").trim() || undefined;
+  const score = Number(item?.score || 0);
+
+  let relationState: RelationState = "invitable";
+  if (pendingReceived) relationState = "pending_received";
+  else if (pendingSent) relationState = "pending_sent";
+  else if (isFollowing || followsMe) relationState = "connected";
 
   const reason =
-    String(item?.reason || "Sugestão baseada em afinidade narrativa.").trim() ||
-    "Sugestão baseada em afinidade narrativa.";
+    String(
+      item?.reason ||
+        (mutualConnections > 0
+          ? formatMutualConnections(mutualConnections)
+          : "Sugestão baseada em afinidade narrativa.")
+    ).trim() || "Sugestão baseada em afinidade narrativa.";
 
   const preview =
-    String(item?.preview || "História em construção dentro da HDUD.").trim() ||
+    String(item?.preview || item?.memory_preview || "História em construção dentro da HDUD.").trim() ||
     "História em construção dentro da HDUD.";
+
+  const email = String(item?.email || "").trim();
+
+  const personBase: PersonLike = {
+    mutualConnections,
+    mutualPreviewNames,
+    recentActivityLabel,
+    totalMemories,
+    reason,
+  };
+
+  const backendReasons = normalizeReasons(item?.reasons);
+  const fallbackReasonLabel = buildReasonLabel(personBase);
+  const primaryReason =
+    String(item?.primary_reason || "").trim() || backendReasons[0] || fallbackReasonLabel;
+
+  const mergedReasons =
+    backendReasons.length > 0 ? backendReasons : [primaryReason].filter(Boolean);
 
   return {
     id,
@@ -208,10 +423,22 @@ function normalizeSuggestion(item: ApiSuggestion, index: number): Person {
     headline,
     location: location || undefined,
     avatar,
-    signals,
+    signals: buildSignalsFromPerson(personBase),
     reason,
+    reasonLabel: primaryReason,
+    reasons: mergedReasons,
+    primaryReason,
     preview,
     isFollowing,
+    email: email || undefined,
+    relationState,
+    mutualConnections,
+    mutualPreviewNames,
+    mutualHumanizedText: buildHumanizedMutualText(name, mutualConnections, mutualPreviewNames),
+    orbitNote: buildCompactOrbitNote(mutualConnections, mutualPreviewNames),
+    totalMemories,
+    recentActivityLabel,
+    score,
   };
 }
 
@@ -243,16 +470,153 @@ function buildOrbit(people: Person[]): OrbitItem[] {
     id: person.id || idx + 1,
     name: person.name,
     initials: getInitials(person.name),
-    note: person.isFollowing
-      ? "já faz parte da sua órbita narrativa"
-      : "está próximo da sua órbita narrativa",
+    note: person.orbitNote,
     createdAt: idx === 0 ? "agora" : idx === 1 ? "hoje" : "esta semana",
   }));
+}
+
+function buildProgressMeta(summary: NetworkSummary): ProgressMeta {
+  const totalConnections = Number(summary.followers || 0) + Number(summary.following || 0);
+
+  let nextMilestone = 3;
+  if (totalConnections >= 3 && totalConnections < 10) nextMilestone = 10;
+  else if (totalConnections >= 10 && totalConnections < 25) nextMilestone = 25;
+  else if (totalConnections >= 25 && totalConnections < 50) nextMilestone = 50;
+  else if (totalConnections >= 50) nextMilestone = totalConnections + 25;
+
+  const previousMilestone =
+    nextMilestone === 3
+      ? 0
+      : nextMilestone === 10
+      ? 3
+      : nextMilestone === 25
+      ? 10
+      : nextMilestone === 50
+      ? 25
+      : nextMilestone - 25;
+
+  const remainingToMilestone = Math.max(0, nextMilestone - totalConnections);
+  const rawProgress =
+    nextMilestone > previousMilestone
+      ? ((totalConnections - previousMilestone) / (nextMilestone - previousMilestone)) * 100
+      : 100;
+
+  let title = "Você está começando sua rede";
+  let subtitle = `Conecte-se com mais ${pluralizePessoa(remainingToMilestone)} para melhorar suas sugestões.`;
+
+  if (totalConnections >= 3 && totalConnections < 10) {
+    title = "Sua rede está ganhando forma";
+    subtitle = `Mais ${pluralizePessoa(remainingToMilestone)} e suas sugestões ficam ainda melhores.`;
+  } else if (totalConnections >= 10 && totalConnections < 25) {
+    title = "Sua rede já mostra sinais de tração";
+    subtitle = `Faltam ${pluralizePessoa(remainingToMilestone)} para ampliar sua inteligência social.`;
+  } else if (totalConnections >= 25) {
+    title = "Sua rede está viva e evoluindo";
+    subtitle = `Continue expandindo para fortalecer afinidade, alcance e sugestões.`;
+  }
+
+  return {
+    totalConnections,
+    nextMilestone,
+    remainingToMilestone,
+    progressPercent: clampPercent(rawProgress),
+    title,
+    subtitle,
+  };
+}
+
+function parseGrowthNumber(growth: string) {
+  const cleaned = String(growth || "")
+    .replace("%", "")
+    .replace(",", ".")
+    .trim();
+
+  const value = Number(cleaned);
+  return Number.isFinite(value) ? value : 0;
+}
+
+function buildSmartInsights(summary: NetworkSummary, people: Person[]): SmartInsight[] {
+  const activePeople = people.filter((p) => !!p.recentActivityLabel).length;
+  const highAffinity = people.filter((p) => p.mutualConnections > 0).length;
+  const topAffinity = people[0] || null;
+  const growthValue = parseGrowthNumber(summary.growth7d);
+
+  const items: SmartInsight[] = [];
+
+  if (topAffinity) {
+    items.push({
+      id: 1,
+      title: "Quem você deveria conhecer agora",
+      subtitle:
+        topAffinity.mutualConnections > 0
+          ? `${topAffinity.name} aparece com a melhor ponte social da sua rede atual.`
+          : `${topAffinity.name} é uma boa porta de entrada para expandir sua rede.`,
+      tone: "default",
+    });
+  }
+
+  items.push({
+    id: 2,
+    title: "Pessoas com mais afinidade",
+    subtitle:
+      highAffinity > 0
+        ? `${highAffinity} sugest${highAffinity === 1 ? "ão tem" : "ões têm"} conexão em comum com você.`
+        : "Ainda não há afinidades sociais fortes, mas sua rede já começou a se formar.",
+    tone: "default",
+  });
+
+  items.push({
+    id: 3,
+    title: "Sua rede está crescendo",
+    subtitle:
+      growthValue > 0
+        ? `Sua evolução recente está em ${summary.growth7d}. Continue conectando para manter o ritmo.`
+        : activePeople > 0
+        ? `${activePeople} perfil${activePeople === 1 ? "" : "s"} ativo${activePeople === 1 ? "" : "s"} estão próximos da sua órbita.`
+        : "Seu crescimento ainda está no início. Pequenas conexões já melhoram a inteligência da rede.",
+    tone: growthValue > 0 ? "positive" : "default",
+  });
+
+  return items;
 }
 
 // ============================
 // Componentes
 // ============================
+
+function AvatarCircle({
+  name,
+  avatar,
+  size = "large",
+}: {
+  name: string;
+  avatar?: string | null;
+  size?: "large" | "medium";
+}) {
+  const initials = getInitials(name);
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [avatar, name]);
+
+  const wrapperStyle = size === "large" ? styles.avatarLarge : styles.avatarMedium;
+
+  return (
+    <div style={wrapperStyle} aria-label={name} title={name}>
+      {avatar && !imgFailed ? (
+        <img
+          src={avatar}
+          alt={name}
+          style={styles.avatarImage}
+          onError={() => setImgFailed(true)}
+        />
+      ) : (
+        initials
+      )}
+    </div>
+  );
+}
 
 function PresenceCard({ summary }: { summary: NetworkSummary }) {
   return (
@@ -293,6 +657,32 @@ function PresenceCard({ summary }: { summary: NetworkSummary }) {
   );
 }
 
+function NetworkProgressCard({ summary }: { summary: NetworkSummary }) {
+  const progress = useMemo(() => buildProgressMeta(summary), [summary]);
+
+  return (
+    <div style={{ ...styles.card, ...styles.progressCard }}>
+      <div style={styles.cardEyebrow}>Progresso da rede</div>
+      <div style={styles.progressTitle}>{progress.title}</div>
+      <div style={styles.progressSubtitle}>{progress.subtitle}</div>
+
+      <div style={styles.progressBarTrack}>
+        <div
+          style={{
+            ...styles.progressBarFill,
+            width: `${progress.progressPercent}%`,
+          }}
+        />
+      </div>
+
+      <div style={styles.progressMetaRow}>
+        <span>{progress.totalConnections} conexões atuais</span>
+        <strong>Meta: {progress.nextMilestone}</strong>
+      </div>
+    </div>
+  );
+}
+
 function QuickActionsCard() {
   return (
     <div style={styles.card}>
@@ -306,6 +696,84 @@ function QuickActionsCard() {
   );
 }
 
+function SearchBox({
+  value,
+  onChange,
+  searching,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  searching: boolean;
+}) {
+  return (
+    <div style={styles.searchWrap}>
+      <input
+        type="text"
+        placeholder="Buscar por nome ou email"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        style={styles.searchInput}
+      />
+      <div style={styles.searchHint}>
+        {searching
+          ? "Buscando..."
+          : value.trim().length >= 2
+          ? "Resultados da busca"
+          : "Digite pelo menos 2 caracteres"}
+      </div>
+    </div>
+  );
+}
+
+function SuggestionAction({
+  person,
+  busy,
+  onInvite,
+}: {
+  person: Person;
+  busy: boolean;
+  onInvite: () => void;
+}) {
+  if (person.relationState === "connected") {
+    return (
+      <button type="button" disabled style={styles.statusBtn}>
+        Na sua rede
+      </button>
+    );
+  }
+
+  if (person.relationState === "pending_sent") {
+    return (
+      <button type="button" disabled style={styles.statusBtn}>
+        Convite enviado
+      </button>
+    );
+  }
+
+  if (person.relationState === "pending_received") {
+    return (
+      <button type="button" disabled style={styles.statusBtn}>
+        Convite recebido
+      </button>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      style={{
+        ...styles.followBtn,
+        ...(busy ? styles.followBtnDisabled : {}),
+      }}
+      onClick={onInvite}
+      title="Conexão mútua ao aceitar"
+    >
+      {busy ? "Enviando..." : "Conectar"}
+    </button>
+  );
+}
+
 function SuggestionCard({
   person,
   busy,
@@ -315,58 +783,137 @@ function SuggestionCard({
   busy: boolean;
   onToggleFollow: () => void;
 }) {
-  const initials = getInitials(person.name);
+  const infoSignals = person.signals.slice(0, 3);
 
   return (
     <div style={{ ...styles.card, ...styles.suggestionCard }}>
-      <div style={styles.suggestionTop}>
-        <div style={styles.avatarLarge}>
-          {person.avatar ? (
-            <img
-              src={person.avatar}
-              alt={person.name}
-              style={styles.avatarImage}
-              onError={(e) => {
-                (e.currentTarget as HTMLImageElement).style.display = "none";
-              }}
-            />
-          ) : (
-            initials
-          )}
+      <div style={styles.suggestionHeader}>
+        <div style={styles.suggestionIdentity}>
+          <AvatarCircle name={person.name} avatar={person.avatar} size="large" />
+
+          <div style={styles.suggestionIdentityMain}>
+            <div style={styles.suggestionNameRow}>
+              <div style={styles.name}>{person.name}</div>
+              <span
+                style={{
+                  ...styles.mutualBadge,
+                  ...(person.mutualConnections > 0 ? styles.mutualBadgeActive : styles.mutualBadgeMuted),
+                }}
+              >
+                {person.mutualHumanizedText}
+              </span>
+              <span style={styles.scoreBadge}>Score {person.score}</span>
+            </div>
+
+            <div style={styles.headline}>{person.headline}</div>
+
+            <div style={styles.metaLine}>
+              {person.location ? <span>{person.location}</span> : null}
+              {person.location && person.email ? <span>•</span> : null}
+              {person.email ? <span>{person.email}</span> : null}
+            </div>
+          </div>
         </div>
 
-        <div style={styles.suggestionMain}>
-          <div style={styles.name}>{person.name}</div>
-          <div style={styles.headline}>{person.headline}</div>
-          {person.location ? <div style={styles.metaText}>{person.location}</div> : null}
+        <div style={styles.suggestionActionWrap}>
+          <SuggestionAction person={person} busy={busy} onInvite={onToggleFollow} />
+          <div style={styles.actionMicrocopy}>Conexão mútua ao aceitar</div>
+        </div>
+      </div>
+
+      <div style={styles.suggestionBody}>
+        <div style={styles.suggestionContentColumn}>
+          <div style={styles.reasonBox}>
+            <span style={styles.reasonLabel}>Por que esta sugestão</span>
+            <div style={styles.reasonText}>{person.reasonLabel}</div>
+
+            {person.reasons.slice(0, 3).map((r, i) => (
+              <div key={`${person.id}-reason-${i}`} style={styles.reasonItem}>
+                • {r}
+              </div>
+            ))}
+          </div>
+
+          <div style={styles.previewBox}>
+            <div style={styles.previewLabel}>Sinal narrativo</div>
+            <div style={styles.previewText}>{person.preview}</div>
+          </div>
         </div>
 
-        <button
-          type="button"
-          disabled={busy}
-          style={person.isFollowing ? styles.followingBtn : styles.followBtn}
-          onClick={onToggleFollow}
-        >
-          {busy ? "Atualizando..." : person.isFollowing ? "Seguindo ✓" : "Seguir narrativa"}
-        </button>
+        <aside style={styles.suggestionAside}>
+          <div style={styles.metricsCard}>
+            <div style={styles.metricsTitle}>Leitura rápida</div>
+
+            {infoSignals.map((s, i) => (
+              <div key={`${person.id}-metric-${i}-${s}`} style={styles.metricItem}>
+                <span style={styles.metricDot} />
+                <span style={styles.metricText}>{s}</span>
+              </div>
+            ))}
+
+            {infoSignals.length === 0 ? (
+              <div style={styles.metricItem}>
+                <span style={styles.metricDot} />
+                <span style={styles.metricText}>Narrativa ativa</span>
+              </div>
+            ) : null}
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+function InviteCard({
+  invite,
+  onAccept,
+  onReject,
+}: {
+  invite: any;
+  onAccept: () => void;
+  onReject: () => void;
+}) {
+  const author = invite?.author || null;
+
+  const displayName =
+    author?.name_public ||
+    author?.full_name ||
+    author?.author_code ||
+    `Usuário ${invite?.from_author_id ?? ""}`;
+
+  const avatar = toAbsUrl(author?.avatar_url ?? null);
+  const location = author?.location ? String(author.location) : "";
+  const bio = author?.bio_short ? String(author.bio_short) : "";
+  const preview = author?.memory_preview
+    ? String(author.memory_preview)
+    : "História em construção dentro da HDUD.";
+
+  return (
+    <div style={{ ...styles.card, ...styles.suggestionCard }}>
+      <div style={styles.suggestionHeader}>
+        <div style={styles.suggestionIdentity}>
+          <AvatarCircle name={displayName} avatar={avatar} size="large" />
+
+          <div style={styles.suggestionIdentityMain}>
+            <div style={styles.name}>{displayName}</div>
+            {bio ? <div style={styles.headline}>{bio}</div> : null}
+            {location ? <div style={styles.metaLine}>{location}</div> : null}
+          </div>
+        </div>
       </div>
 
-      <div style={styles.reasonBox}>
-        <span style={styles.reasonLabel}>Por que esta sugestão</span>
-        <div style={styles.reasonText}>{person.reason}</div>
-      </div>
-
-      <div style={styles.signals}>
-        {person.signals.map((s, i) => (
-          <span key={`${person.id}-${i}-${s}`} style={styles.signal}>
-            {s}
-          </span>
-        ))}
-      </div>
-
-      <div style={styles.previewBox}>
+      <div style={{ ...styles.previewBox, marginTop: 12 }}>
         <div style={styles.previewLabel}>Sinal narrativo</div>
-        <div style={styles.previewText}>{person.preview}</div>
+        <div style={styles.previewText}>{preview}</div>
+      </div>
+
+      <div style={styles.inviteActions}>
+        <button style={styles.acceptBtn} onClick={onAccept}>
+          Aceitar
+        </button>
+        <button style={styles.rejectBtn} onClick={onReject}>
+          Recusar
+        </button>
       </div>
     </div>
   );
@@ -399,6 +946,21 @@ function OrbitCard({ item }: { item: OrbitItem }) {
   );
 }
 
+function SmartInsightCard({ item }: { item: SmartInsight }) {
+  return (
+    <div
+      style={{
+        ...styles.card,
+        ...styles.smartInsightCard,
+        ...(item.tone === "positive" ? styles.smartInsightCardPositive : {}),
+      }}
+    >
+      <div style={styles.smartInsightTitle}>{item.title}</div>
+      <div style={styles.smartInsightSubtitle}>{item.subtitle}</div>
+    </div>
+  );
+}
+
 function CTAExpandCard() {
   return (
     <div style={{ ...styles.card, ...styles.ctaCard }}>
@@ -420,12 +982,24 @@ function CTAExpandCard() {
 export default function NetworkPage() {
   const [summary, setSummary] = useState<NetworkSummary | null>(null);
   const [people, setPeople] = useState<Person[]>([]);
+  const [search, setSearch] = useState("");
+  const [searchResults, setSearchResults] = useState<Person[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [invites, setInvites] = useState<any>({ received: [], sent: [] });
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const searchTimerRef = useRef<number | null>(null);
+  const searchRequestRef = useRef(0);
 
   useEffect(() => {
     void load();
+
+    return () => {
+      if (searchTimerRef.current) {
+        window.clearTimeout(searchTimerRef.current);
+      }
+    };
   }, []);
 
   async function load() {
@@ -433,19 +1007,23 @@ export default function NetworkPage() {
       setLoading(true);
       setError(null);
 
-      const [summaryRes, suggestionsRes] = await Promise.all([
+      const [summaryRes, suggestionsRes, invitesRes] = await Promise.all([
         apiFetch("/network/summary"),
         apiFetch("/network/suggestions"),
+        apiFetch("/network/invites"),
       ]);
 
+      setInvites(invitesRes || { received: [], sent: [] });
       setSummary(normalizeSummary(summaryRes as ApiSummary));
-      setPeople(
+
+      const normalized =
         Array.isArray((suggestionsRes as any)?.items)
           ? (suggestionsRes as any).items.map((item: ApiSuggestion, idx: number) =>
               normalizeSuggestion(item, idx)
             )
-          : []
-      );
+          : [];
+
+      setPeople(normalized);
     } catch (err: any) {
       console.error("Network load error:", err);
       setError(err?.message || "Falha ao carregar a rede.");
@@ -460,6 +1038,8 @@ export default function NetworkPage() {
         })
       );
       setPeople([]);
+      setSearchResults([]);
+      setInvites({ received: [], sent: [] });
     } finally {
       setLoading(false);
     }
@@ -474,36 +1054,126 @@ export default function NetworkPage() {
     }
   }
 
-  async function toggleFollow(person: Person) {
-    if (!person?.id || busyId != null) return;
+  function scheduleSearch(raw: string) {
+    const value = String(raw || "");
+    setSearch(value);
 
-    const previous = [...people];
-    const nextIsFollowing = !person.isFollowing;
+    if (searchTimerRef.current) {
+      window.clearTimeout(searchTimerRef.current);
+    }
+
+    const trimmed = value.trim();
+    if (trimmed.length < 2) {
+      setSearching(false);
+      setSearchResults([]);
+      return;
+    }
+
+    searchTimerRef.current = window.setTimeout(() => {
+      void runSearch(trimmed);
+    }, 350);
+  }
+
+  async function runSearch(q: string) {
+    const value = String(q || "").trim();
+    const requestId = ++searchRequestRef.current;
+
+    if (value.length < 2) {
+      setSearchResults([]);
+      setSearching(false);
+      return;
+    }
+
+    try {
+      setSearching(true);
+      setError(null);
+
+      const res = await apiFetch(`/network/search?q=${encodeURIComponent(value)}`);
+      if (requestId !== searchRequestRef.current) {
+        return;
+      }
+
+      const normalized =
+        Array.isArray((res as any)?.items)
+          ? (res as any).items.map((item: ApiSuggestion, idx: number) =>
+              normalizeSuggestion(item, idx)
+            )
+          : [];
+
+      setSearchResults(normalized);
+    } catch (err: any) {
+      if (requestId !== searchRequestRef.current) {
+        return;
+      }
+      console.error("Search error:", err);
+      setError(err?.message || "Falha ao buscar pessoas.");
+      setSearchResults([]);
+    } finally {
+      if (requestId === searchRequestRef.current) {
+        setSearching(false);
+      }
+    }
+  }
+
+  async function acceptInvite(id: number) {
+    await apiFetch(`/network/invite/${id}/accept`, { method: "POST" });
+    await load();
+  }
+
+  async function rejectInvite(id: number) {
+    await apiFetch(`/network/invite/${id}/reject`, { method: "POST" });
+    await load();
+  }
+
+  async function sendInvite(id: number) {
+    await apiFetch(`/network/invite`, {
+      method: "POST",
+      body: JSON.stringify({ to_author_id: id }),
+    });
+  }
+
+  async function toggleFollow(person: Person) {
+    if (!person?.id || busyId != null || person.relationState !== "invitable") return;
 
     try {
       setBusyId(person.id);
       setError(null);
 
+      await sendInvite(person.id);
+      await refreshSummaryOnly();
+
       setPeople((prev) =>
-        prev.map((p) => (p.id === person.id ? { ...p, isFollowing: nextIsFollowing } : p))
+        prev.map((p) =>
+          p.id === person.id
+            ? {
+                ...p,
+                relationState: "pending_sent",
+                reason: "Convite pendente enviado",
+                reasonLabel: "Convite pendente enviado",
+                primaryReason: "Convite pendente enviado",
+                reasons: ["Convite pendente enviado"],
+              }
+            : p
+        )
       );
 
-      if (person.isFollowing) {
-        await apiFetch(`/network/follow/${person.id}`, {
-          method: "DELETE",
-        });
-      } else {
-        await apiFetch("/network/follow", {
-          method: "POST",
-          body: JSON.stringify({ author_id: person.id }),
-        });
-      }
-
-      await refreshSummaryOnly();
+      setSearchResults((prev) =>
+        prev.map((p) =>
+          p.id === person.id
+            ? {
+                ...p,
+                relationState: "pending_sent",
+                reason: "Convite pendente enviado",
+                reasonLabel: "Convite pendente enviado",
+                primaryReason: "Convite pendente enviado",
+                reasons: ["Convite pendente enviado"],
+              }
+            : p
+        )
+      );
     } catch (err: any) {
-      console.error("Follow error:", err);
-      setPeople(previous);
-      setError(err?.message || "Falha ao atualizar a conexão.");
+      console.error("Invite error:", err);
+      setError(err?.message || "Falha ao enviar convite.");
     } finally {
       setBusyId(null);
     }
@@ -524,7 +1194,15 @@ export default function NetworkPage() {
   );
 
   const vanityFeed = useMemo(() => buildVanity(safeSummary), [safeSummary]);
-  const orbitFeed = useMemo(() => buildOrbit(people), [people]);
+  const visiblePeople = useMemo(
+    () => (search.trim().length >= 2 ? searchResults : people),
+    [people, search, searchResults]
+  );
+  const orbitFeed = useMemo(() => buildOrbit(visiblePeople), [visiblePeople]);
+  const smartInsights = useMemo(
+    () => buildSmartInsights(safeSummary, visiblePeople),
+    [safeSummary, visiblePeople]
+  );
 
   if (loading) {
     return <div style={{ padding: 40 }}>Carregando rede...</div>;
@@ -532,48 +1210,86 @@ export default function NetworkPage() {
 
   return (
     <div style={styles.page}>
-      {/* LEFT */}
       <aside style={styles.left}>
         <PresenceCard summary={safeSummary} />
+        <NetworkProgressCard summary={safeSummary} />
         <QuickActionsCard />
       </aside>
 
-      {/* CENTER */}
       <main style={styles.center}>
-        <section style={styles.section}>
-          <div style={styles.sectionHeader}>
-            <div>
-              <div style={styles.sectionEyebrow}>Descoberta</div>
-              <h2 style={styles.sectionTitle}>Pessoas para descobrir</h2>
+        <div style={styles.centerInner}>
+          <section style={styles.section}>
+            <div style={styles.sectionHeader}>
+              <h2 style={styles.sectionTitle}>Convites recebidos</h2>
             </div>
-            <div style={styles.sectionMeta}>{people.length} sugestões ativas</div>
-          </div>
 
-          {error ? <div style={styles.errorBox}>{error}</div> : null}
+            {invites.received?.length === 0 && <div style={styles.card}>Nenhum convite pendente</div>}
 
-          {people.length === 0 ? (
-            <div style={styles.card}>
-              <div style={styles.cardTitle}>Nenhuma sugestão disponível</div>
-              <div style={styles.vanitySubtitle}>
-                Assim que a rota de sugestões estiver ativa no backend, a rede aparecerá aqui.
+            {invites.received?.map((i: any) => (
+              <InviteCard
+                key={i.invite_id}
+                invite={i}
+                onAccept={() => void acceptInvite(i.invite_id)}
+                onReject={() => void rejectInvite(i.invite_id)}
+              />
+            ))}
+          </section>
+
+          <section style={styles.section}>
+            <div style={styles.sectionHeader}>
+              <div>
+                <div style={styles.sectionEyebrow}>Descoberta</div>
+                <h2 style={styles.sectionTitle}>Pessoas para descobrir</h2>
+              </div>
+              <div style={styles.sectionMeta}>
+                {search.trim().length >= 2
+                  ? `${visiblePeople.length} resultados`
+                  : `${visiblePeople.length} sugestões ativas`}
               </div>
             </div>
-          ) : (
-            people.map((p) => (
-              <SuggestionCard
-                key={p.id}
-                person={p}
-                busy={busyId === p.id}
-                onToggleFollow={() => void toggleFollow(p)}
-              />
-            ))
-          )}
-        </section>
+
+            <SearchBox value={search} onChange={scheduleSearch} searching={searching} />
+
+            {error ? <div style={styles.errorBox}>{error}</div> : null}
+
+            {visiblePeople.length === 0 ? (
+              <div style={styles.card}>
+                <div style={styles.cardTitle}>
+                  {search.trim().length >= 2
+                    ? "Nenhum usuário encontrado"
+                    : "Sua rede está começando a ganhar forma"}
+                </div>
+                <div style={styles.vanitySubtitle}>
+                  {search.trim().length >= 2
+                    ? "Tente buscar por outro nome, email ou author code."
+                    : "Ainda não encontramos sugestões humanas válidas para você neste momento."}
+                </div>
+              </div>
+            ) : (
+              visiblePeople.map((p) => (
+                <SuggestionCard
+                  key={p.id}
+                  person={p}
+                  busy={busyId === p.id}
+                  onToggleFollow={() => void toggleFollow(p)}
+                />
+              ))
+            )}
+          </section>
+        </div>
       </main>
 
-      {/* RIGHT */}
       <aside style={styles.right}>
         <div style={styles.stickyRail}>
+          <section style={styles.sectionCompact}>
+            <div style={styles.sectionEyebrow}>Inteligência de rede</div>
+            <h3 style={styles.railTitle}>Quem você deveria conhecer agora</h3>
+
+            {smartInsights.map((item) => (
+              <SmartInsightCard key={item.id} item={item} />
+            ))}
+          </section>
+
           <section style={styles.sectionCompact}>
             <div style={styles.sectionEyebrow}>Vaidade social</div>
             <h3 style={styles.railTitle}>Sua rede em movimento</h3>
@@ -612,8 +1328,8 @@ export default function NetworkPage() {
 const styles: Record<string, React.CSSProperties> = {
   page: {
     display: "grid",
-    gridTemplateColumns: "280px minmax(0, 1fr) 320px",
-    gap: "24px",
+    gridTemplateColumns: "260px minmax(0, 1fr) 300px",
+    gap: "20px",
     padding: "24px",
     background: "var(--hdud-page-bg, #f5f1e8)",
     minHeight: "100%",
@@ -626,6 +1342,11 @@ const styles: Record<string, React.CSSProperties> = {
 
   center: {
     minWidth: 0,
+  },
+
+  centerInner: {
+    width: "100%",
+    maxWidth: "980px",
   },
 
   right: {
@@ -654,8 +1375,8 @@ const styles: Record<string, React.CSSProperties> = {
   },
 
   sectionEyebrow: {
-    fontSize: 12,
-    fontWeight: 700,
+    fontSize: 11,
+    fontWeight: 800,
     letterSpacing: "0.08em",
     textTransform: "uppercase",
     color: "#8a7f73",
@@ -664,8 +1385,8 @@ const styles: Record<string, React.CSSProperties> = {
 
   sectionTitle: {
     margin: 0,
-    fontSize: 28,
-    lineHeight: 1.1,
+    fontSize: 24,
+    lineHeight: 1.08,
     color: "#0f172a",
   },
 
@@ -678,7 +1399,7 @@ const styles: Record<string, React.CSSProperties> = {
 
   railTitle: {
     margin: "0 0 12px 0",
-    fontSize: 20,
+    fontSize: 16,
     lineHeight: 1.2,
     color: "#0f172a",
   },
@@ -699,18 +1420,37 @@ const styles: Record<string, React.CSSProperties> = {
       "linear-gradient(180deg, rgba(255,255,255,0.96) 0%, rgba(251,248,242,0.96) 100%)",
   },
 
+  progressCard: {
+    background:
+      "linear-gradient(180deg, rgba(255,255,255,0.96) 0%, rgba(246,244,238,0.96) 100%)",
+  },
+
   suggestionCard: {
     padding: 20,
+    maxWidth: "960px",
   },
 
   vanityCard: {
-    padding: 16,
-    marginBottom: 12,
+    padding: 14,
+    marginBottom: 10,
   },
 
   orbitCard: {
-    padding: 16,
-    marginBottom: 12,
+    padding: 14,
+    marginBottom: 10,
+  },
+
+  smartInsightCard: {
+    padding: 14,
+    marginBottom: 10,
+    background:
+      "linear-gradient(180deg, rgba(255,255,255,0.96) 0%, rgba(249,247,242,0.96) 100%)",
+  },
+
+  smartInsightCardPositive: {
+    border: "1px solid rgba(21, 153, 71, 0.18)",
+    background:
+      "linear-gradient(180deg, rgba(255,255,255,0.98) 0%, rgba(240,250,244,0.98) 100%)",
   },
 
   ctaCard: {
@@ -719,7 +1459,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
 
   cardEyebrow: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: 800,
     letterSpacing: "0.08em",
     textTransform: "uppercase",
@@ -743,7 +1483,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
 
   presenceTitle: {
-    fontSize: 28,
+    fontSize: 24,
     lineHeight: 1.05,
     fontWeight: 800,
     color: "#0f172a",
@@ -823,6 +1563,44 @@ const styles: Record<string, React.CSSProperties> = {
     color: "#0d7a38",
   },
 
+  progressTitle: {
+    fontSize: 18,
+    lineHeight: 1.2,
+    fontWeight: 800,
+    color: "#0f172a",
+    marginBottom: 6,
+  },
+
+  progressSubtitle: {
+    fontSize: 13,
+    lineHeight: 1.5,
+    color: "#5f6368",
+    marginBottom: 14,
+  },
+
+  progressBarTrack: {
+    width: "100%",
+    height: 8,
+    borderRadius: 999,
+    background: "rgba(15, 23, 42, 0.08)",
+    overflow: "hidden",
+    marginBottom: 10,
+  },
+
+  progressBarFill: {
+    height: "100%",
+    borderRadius: 999,
+    background: "linear-gradient(90deg, #0f172a 0%, #159947 100%)",
+  },
+
+  progressMetaRow: {
+    display: "flex",
+    justifyContent: "space-between",
+    gap: 12,
+    fontSize: 12,
+    color: "#6b7280",
+  },
+
   quickAction: {
     padding: "10px 0",
     borderBottom: "1px solid rgba(15, 23, 42, 0.06)",
@@ -831,21 +1609,154 @@ const styles: Record<string, React.CSSProperties> = {
     color: "#1f2937",
   },
 
-  suggestionTop: {
-    display: "grid",
-    gridTemplateColumns: "64px minmax(0, 1fr) auto",
-    gap: 14,
-    alignItems: "start",
-    marginBottom: 14,
+  searchWrap: {
+    marginBottom: 16,
   },
 
-  suggestionMain: {
+  searchInput: {
+    width: "100%",
+    padding: "12px 14px",
+    borderRadius: 12,
+    border: "1px solid rgba(15, 23, 42, 0.12)",
+    background: "#fff",
+    fontSize: 14,
+    outline: "none",
+    boxSizing: "border-box",
+  },
+
+  searchHint: {
+    fontSize: 12,
+    color: "#8a8f98",
+    marginTop: 8,
+  },
+
+  suggestionHeader: {
+    display: "flex",
+    justifyContent: "space-between",
+    gap: 18,
+    alignItems: "flex-start",
+    marginBottom: 16,
+  },
+
+  suggestionIdentity: {
+    display: "flex",
+    gap: 14,
+    minWidth: 0,
+    flex: 1,
+  },
+
+  suggestionIdentityMain: {
+    minWidth: 0,
+    flex: 1,
+  },
+
+  suggestionNameRow: {
+    display: "flex",
+    alignItems: "center",
+    gap: 10,
+    flexWrap: "wrap",
+    marginBottom: 4,
+  },
+
+  suggestionActionWrap: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "flex-end",
+    gap: 8,
+    minWidth: 160,
+  },
+
+  actionMicrocopy: {
+    fontSize: 11,
+    color: "#8a8f98",
+    textAlign: "right",
+    lineHeight: 1.35,
+  },
+
+  suggestionBody: {
+    display: "grid",
+    gridTemplateColumns: "minmax(0, 1fr) 230px",
+    gap: 16,
+    alignItems: "start",
+  },
+
+  suggestionContentColumn: {
     minWidth: 0,
   },
 
+  suggestionAside: {
+    minWidth: 0,
+  },
+
+  metricsCard: {
+    background: "rgba(15, 23, 42, 0.03)",
+    borderRadius: 14,
+    padding: 14,
+    border: "1px solid rgba(15, 23, 42, 0.05)",
+  },
+
+  metricsTitle: {
+    fontSize: 11,
+    fontWeight: 800,
+    letterSpacing: "0.06em",
+    textTransform: "uppercase",
+    color: "#8a7f73",
+    marginBottom: 10,
+  },
+
+  metricItem: {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 8,
+  },
+
+  metricDot: {
+    width: 7,
+    height: 7,
+    borderRadius: "50%",
+    background: "#0f172a",
+    flexShrink: 0,
+  },
+
+  metricText: {
+    fontSize: 13,
+    lineHeight: 1.4,
+    color: "#374151",
+  },
+
+  mutualBadge: {
+    display: "inline-flex",
+    alignItems: "center",
+    borderRadius: 999,
+    padding: "8px 12px",
+    fontSize: 12,
+    fontWeight: 800,
+    letterSpacing: "0.02em",
+  },
+
+  mutualBadgeActive: {
+    background: "rgba(15, 23, 42, 0.08)",
+    color: "#0f172a",
+  },
+
+  mutualBadgeMuted: {
+    background: "rgba(15, 23, 42, 0.04)",
+    color: "#6b7280",
+  },
+
+  scoreBadge: {
+    fontSize: 11,
+    fontWeight: 800,
+    background: "rgba(15, 23, 42, 0.06)",
+    padding: "4px 8px",
+    borderRadius: 8,
+    color: "#0f172a",
+  },
+
   avatarLarge: {
-    width: 64,
-    height: 64,
+    width: 52,
+    height: 52,
     borderRadius: "50%",
     background: "linear-gradient(135deg, #d8d1c5 0%, #beb5a7 100%)",
     display: "flex",
@@ -853,14 +1764,14 @@ const styles: Record<string, React.CSSProperties> = {
     justifyContent: "center",
     color: "#243041",
     fontWeight: 800,
-    fontSize: 18,
+    fontSize: 16,
     flexShrink: 0,
     overflow: "hidden",
   },
 
   avatarMedium: {
-    width: 46,
-    height: 46,
+    width: 42,
+    height: 42,
     borderRadius: "50%",
     background: "linear-gradient(135deg, #d8d1c5 0%, #beb5a7 100%)",
     display: "flex",
@@ -868,8 +1779,9 @@ const styles: Record<string, React.CSSProperties> = {
     justifyContent: "center",
     color: "#243041",
     fontWeight: 800,
-    fontSize: 14,
+    fontSize: 13,
     flexShrink: 0,
+    overflow: "hidden",
   },
 
   avatarImage: {
@@ -881,20 +1793,23 @@ const styles: Record<string, React.CSSProperties> = {
 
   name: {
     fontWeight: 800,
-    fontSize: 20,
+    fontSize: 28,
     color: "#0f172a",
-    lineHeight: 1.1,
-    marginBottom: 4,
+    lineHeight: 1.05,
   },
 
   headline: {
     fontSize: 14,
     lineHeight: 1.35,
     color: "#5f6368",
-    marginBottom: 4,
+    marginBottom: 6,
   },
 
-  metaText: {
+  metaLine: {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    flexWrap: "wrap",
     fontSize: 12,
     color: "#8a8f98",
   },
@@ -920,22 +1835,14 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 13,
     lineHeight: 1.45,
     color: "#374151",
+    fontWeight: 700,
   },
 
-  signals: {
-    display: "flex",
-    gap: 8,
-    flexWrap: "wrap",
-    marginBottom: 12,
-  },
-
-  signal: {
+  reasonItem: {
     fontSize: 12,
-    background: "rgba(15, 23, 42, 0.05)",
-    color: "#334155",
-    padding: "6px 10px",
-    borderRadius: 999,
-    fontWeight: 600,
+    color: "#475569",
+    marginTop: 4,
+    lineHeight: 1.45,
   },
 
   previewBox: {
@@ -960,7 +1867,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
 
   followBtn: {
-    padding: "10px 14px",
+    padding: "10px 16px",
     borderRadius: 12,
     border: "none",
     background: "#0f172a",
@@ -969,24 +1876,59 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 700,
     fontSize: 13,
     whiteSpace: "nowrap",
+    minWidth: 120,
   },
 
-  followingBtn: {
-    padding: "10px 14px",
+  statusBtn: {
+    padding: "10px 16px",
     borderRadius: 12,
     border: "1px solid rgba(15, 23, 42, 0.12)",
-    background: "rgba(21, 153, 71, 0.08)",
-    color: "#0d7a38",
-    cursor: "pointer",
+    background: "rgba(15, 23, 42, 0.04)",
+    color: "#475569",
+    cursor: "default",
     fontWeight: 700,
     fontSize: 13,
     whiteSpace: "nowrap",
+    minWidth: 120,
+  },
+
+  followBtnDisabled: {
+    opacity: 0.7,
+    cursor: "default",
+  },
+
+  acceptBtn: {
+    padding: "10px 14px",
+    borderRadius: 12,
+    border: "none",
+    background: "#0d7a38",
+    color: "#fff",
+    cursor: "pointer",
+    fontWeight: 700,
+    fontSize: 13,
+  },
+
+  rejectBtn: {
+    padding: "10px 14px",
+    borderRadius: 12,
+    border: "1px solid rgba(15, 23, 42, 0.12)",
+    background: "#fff",
+    color: "#0f172a",
+    cursor: "pointer",
+    fontWeight: 700,
+    fontSize: 13,
+  },
+
+  inviteActions: {
+    display: "flex",
+    gap: 10,
+    marginTop: 14,
   },
 
   orbitTop: {
     display: "grid",
-    gridTemplateColumns: "46px minmax(0, 1fr)",
-    gap: 12,
+    gridTemplateColumns: "42px minmax(0, 1fr)",
+    gap: 10,
     alignItems: "start",
   },
 
@@ -995,14 +1937,14 @@ const styles: Record<string, React.CSSProperties> = {
   },
 
   orbitTitle: {
-    fontSize: 15,
+    fontSize: 14,
     lineHeight: 1.4,
     color: "#111827",
-    marginBottom: 6,
+    marginBottom: 4,
   },
 
   vanityTitle: {
-    fontSize: 15,
+    fontSize: 14,
     lineHeight: 1.35,
     fontWeight: 800,
     color: "#111827",
@@ -1010,10 +1952,24 @@ const styles: Record<string, React.CSSProperties> = {
   },
 
   vanitySubtitle: {
-    fontSize: 13,
+    fontSize: 12,
     lineHeight: 1.45,
     color: "#5f6368",
     marginBottom: 8,
+  },
+
+  smartInsightTitle: {
+    fontSize: 14,
+    lineHeight: 1.35,
+    fontWeight: 800,
+    color: "#111827",
+    marginBottom: 6,
+  },
+
+  smartInsightSubtitle: {
+    fontSize: 12,
+    lineHeight: 1.5,
+    color: "#5f6368",
   },
 
   time: {

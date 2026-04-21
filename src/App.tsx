@@ -1,9 +1,10 @@
 // C:\HDUD_DATA\hdud-web-app\src\App.tsx
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, Outlet, useLocation } from "react-router-dom";
 
 import Login from "./auth/Login";
+import Signup from "./auth/Signup";
 import MemoriesPage from "./memories/MemoriesPage";
 import MemoryDetailPage from "./memories/MemoryDetailPage";
 
@@ -16,6 +17,10 @@ import TimelinePage from "./pages/TimelinePage";
 import ProfilePage from "./pages/ProfilePage";
 import SettingsPage from "./pages/SettingsPage";
 import NetworkPage from "./pages/NetworkPage";
+import PlansPage from "./pages/PlansPage";
+
+import QuotaModal from "./components/quota/QuotaModal";
+import { setQuotaHandler } from "./lib/quotaInterceptor";
 
 import {
   setUnauthorizedHandler,
@@ -23,9 +28,6 @@ import {
   setSessionExpiredNotice,
 } from "./lib/api";
 
-// =======================
-// Token helpers
-// =======================
 function getTokenFromStorage(): string | null {
   return (
     localStorage.getItem("hdud_access_token") ||
@@ -51,12 +53,8 @@ function clearHdudSession() {
     "HDUD_TOKEN",
     "access_token",
     "token",
-
-    // ✅ refresh keys (novas + compat)
     "refresh_token",
     "hdud_refresh_token",
-
-    // user-ish
     "author_id",
     "HDUD_AUTHOR_ID",
     "user_id",
@@ -65,17 +63,12 @@ function clearHdudSession() {
   for (const k of keys) localStorage.removeItem(k);
 }
 
-// =======================
-// After-login helpers
-// =======================
 function setAfterLoginPath(path: string, reason?: string) {
   try {
     const p = String(path || "").trim();
     if (p) sessionStorage.setItem("hdud_after_login_path", p);
     if (reason) sessionStorage.setItem("hdud_login_reason", reason);
-  } catch {
-    // ignore
-  }
+  } catch {}
 }
 
 function consumeAfterLoginPath(): string | null {
@@ -89,15 +82,20 @@ function consumeAfterLoginPath(): string | null {
   }
 }
 
+function clearAfterLoginPath() {
+  try {
+    sessionStorage.removeItem("hdud_after_login_path");
+    sessionStorage.removeItem("hdud_login_reason");
+  } catch {}
+}
+
 function redirectToLogin(reason?: string) {
   try {
     setAfterLoginPath(
       window.location.pathname + window.location.search + window.location.hash,
       reason
     );
-  } catch {
-    // ignore
-  }
+  } catch {}
 
   try {
     window.location.assign("/login");
@@ -106,11 +104,8 @@ function redirectToLogin(reason?: string) {
   }
 }
 
-// =======================
-// JWT utils
-// =======================
 type JwtPayload = {
-  exp?: number; // seconds
+  exp?: number;
 };
 
 function decodeJwtPayload(token: string): JwtPayload | null {
@@ -130,8 +125,6 @@ function getTokenExpMs(token: string): number | null {
   return payload.exp * 1000;
 }
 
-// Agenda refresh antes do expirar.
-// safetySeconds: margem (ex.: 90s).
 function computeRefreshDelayMs(token: string, safetySeconds = 90): number | null {
   const expMs = getTokenExpMs(token);
   if (!expMs) return null;
@@ -143,65 +136,119 @@ function computeRefreshDelayMs(token: string, safetySeconds = 90): number | null
   return Math.max(0, delay);
 }
 
-// =======================
-// Debug Auth (DEV-only)
-// =======================
 const DEBUG_AUTH = (import.meta as any).env?.VITE_DEBUG_AUTH === "1";
 
 function emitAuthRefreshed() {
   if (!DEBUG_AUTH) return;
   try {
     window.dispatchEvent(new Event("hdud:auth-refreshed"));
-  } catch {
-    // ignore
-  }
+  } catch {}
 }
 
 function emitAuthFail() {
   if (!DEBUG_AUTH) return;
   try {
     window.dispatchEvent(new Event("hdud:auth-fail"));
-  } catch {
-    // ignore
-  }
+  } catch {}
 }
 
 function debugLog(...args: any[]) {
   if (!DEBUG_AUTH) return;
-  // eslint-disable-next-line no-console
   console.debug("[HDUD][auth]", ...args);
 }
 
-// =======================
-// “LinkedIn-like”: refresh on activity
-// =======================
-// Se o token estiver para expirar em <= 5 min, permitimos refresh ao voltar foco/atividade.
 const REFRESH_IF_EXP_WITHIN_MS = 5 * 60 * 1000;
-// Evita spam de refresh (mínimo 60s entre tentativas por atividade)
 const ACTIVITY_REFRESH_THROTTLE_MS = 60 * 1000;
-// Considera “idle” se sem atividade por 2 min (só para gatilho quando volta)
 const IDLE_AFTER_MS = 2 * 60 * 1000;
 
-// =======================
-// Dirty Guard (app-level)
-// =======================
 type DirtyState = {
   dirty: boolean;
   message?: string;
   source?: string;
 };
 
+type LoginOptions = {
+  forceDashboard?: boolean;
+};
+
+type QuotaModalState = {
+  open: boolean;
+  type: "PLAN_AUDIO_LIMIT_EXCEEDED" | "PLAN_MONTHLY_LIMIT_EXCEEDED" | null;
+  detail?: string;
+};
+
+type ProtectedAppAreaProps = {
+  bootstrapped: boolean;
+  isAuthed: boolean;
+  onLogout: () => void;
+};
+
+function ProtectedAppArea({
+  bootstrapped,
+  isAuthed,
+  onLogout,
+}: ProtectedAppAreaProps) {
+  const location = useLocation();
+
+  if (!bootstrapped) {
+    return (
+      <div
+        style={{
+          minHeight: "100vh",
+          display: "grid",
+          placeItems: "center",
+          background: "#f5f1e8",
+          color: "#111827",
+          fontFamily: "inherit",
+        }}
+      >
+        <div
+          style={{
+            padding: 24,
+            borderRadius: 20,
+            background: "#ffffff",
+            border: "1px solid #e5e7eb",
+            boxShadow: "0 18px 40px rgba(15,23,42,0.08)",
+            fontWeight: 800,
+            fontSize: 14,
+          }}
+        >
+          Preparando sua experiência...
+        </div>
+      </div>
+    );
+  }
+
+  if (!isAuthed) {
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ from: location.pathname + location.search + location.hash }}
+      />
+    );
+  }
+
+  return (
+    <AppShell onLogout={onLogout}>
+      <Outlet />
+    </AppShell>
+  );
+}
+
 export default function App() {
   const [token, setToken] = useState<string | null>(null);
+  const [bootstrapped, setBootstrapped] = useState(false);
+  const [quotaModal, setQuotaModal] = useState<QuotaModalState>({
+    open: false,
+    type: null,
+    detail: undefined,
+  });
 
-  // Timer do refresh preventivo (exp - 90s)
   const refreshTimerRef = useRef<number | null>(null);
-
-  // Controle de activity refresh (throttle + idle)
   const lastActivityAtRef = useRef<number>(Date.now());
   const lastActivityRefreshAtRef = useRef<number>(0);
 
-  // Dirty state global (recebido por event)
   const dirtyRef = useRef<DirtyState>({
     dirty: false,
     message: "Você tem alterações não salvas. Deseja sair sem salvar?",
@@ -220,7 +267,16 @@ export default function App() {
     return window.confirm(msg);
   }
 
-  // Escuta eventos hdud:dirty (emitido por páginas)
+  useEffect(() => {
+    setQuotaHandler((payload) => {
+      setQuotaModal({
+        open: true,
+        type: payload.type,
+        detail: payload.detail,
+      });
+    });
+  }, []);
+
   useEffect(() => {
     function onDirty(e: Event) {
       const ce = e as CustomEvent<DirtyState>;
@@ -236,7 +292,6 @@ export default function App() {
     return () => window.removeEventListener("hdud:dirty", onDirty as any);
   }, []);
 
-  // Guard de back/forward (popstate)
   useEffect(() => {
     function onPopState() {
       if (!isDirtyNow()) return;
@@ -248,23 +303,18 @@ export default function App() {
       if (!ok) {
         try {
           history.pushState(null, "", window.location.href);
-        } catch {
-          // ignore
-        }
+        } catch {}
       }
     }
 
     try {
       history.pushState(null, "", window.location.href);
-    } catch {
-      // ignore
-    }
+    } catch {}
 
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
   }, []);
 
-  // Guard de hashchange (se futuramente usar âncoras)
   useEffect(() => {
     function onHashChange(e: HashChangeEvent) {
       if (!isDirtyNow()) return;
@@ -277,9 +327,7 @@ export default function App() {
         e.preventDefault?.();
         try {
           window.location.hash = new URL(e.oldURL).hash;
-        } catch {
-          // ignore
-        }
+        } catch {}
       }
     }
 
@@ -287,30 +335,29 @@ export default function App() {
     return () => window.removeEventListener("hashchange", onHashChange as any);
   }, []);
 
-  // =======================
-  // Bootstrap
-  // =======================
   useEffect(() => {
     const t = getTokenFromStorage();
     if (t) {
       setTokenToStorage(t);
       setToken(t);
     }
-
-    // ✅ Tema/Paleta agora é responsabilidade do HdudThemeProvider.
-    // Nada de data-theme/localStorage aqui para evitar colisão.
+    setBootstrapped(true);
   }, []);
 
-  // =======================
-  // Login / Logout
-  // =======================
-  function handleLoggedIn(accessToken: string) {
+  function handleLoggedIn(accessToken: string, options?: LoginOptions) {
     setTokenToStorage(accessToken);
     setToken(accessToken);
 
-    // ✅ Política de pós-login:
-    // - respeita deep-links (ex: /memories/123), mas
-    // - NÃO volta para /chapters (evita "login cai em capítulos")
+    const forceDashboard = !!options?.forceDashboard;
+
+    if (forceDashboard) {
+      clearAfterLoginPath();
+      try {
+        window.location.assign("/dashboard");
+        return;
+      } catch {}
+    }
+
     const after = consumeAfterLoginPath();
     const p = String(after || "").trim();
 
@@ -320,27 +367,27 @@ export default function App() {
       p.startsWith("/chapters#") ||
       p.startsWith("/chapters/");
 
-    const isLoginish = p === "/login" || p.startsWith("/login?") || p.startsWith("/login#");
+    const isLoginish =
+      p === "/login" ||
+      p.startsWith("/login?") ||
+      p.startsWith("/login#") ||
+      p === "/signup" ||
+      p.startsWith("/signup?") ||
+      p.startsWith("/signup#");
 
     if (p && !isChapters && !isLoginish) {
       try {
         window.location.assign(p);
         return;
-      } catch {
-        // ignore
-      }
+      } catch {}
     }
 
-    // fallback definitivo
     try {
       window.location.assign("/dashboard");
-    } catch {
-      // se falhar, o <Navigate> na rota /login resolve
-    }
+    } catch {}
   }
 
   function handleLogout() {
-    // 🔒 guard global
     if (isDirtyNow()) {
       const ok = confirmLeave("Você tem alterações não salvas. Deseja sair mesmo assim?");
       if (!ok) return;
@@ -348,6 +395,7 @@ export default function App() {
 
     try {
       clearHdudSession();
+      clearAfterLoginPath();
       setToken(null);
       setSessionExpiredNotice(null);
     } finally {
@@ -355,14 +403,10 @@ export default function App() {
     }
   }
 
-  // =======================
-  // Unauthorized handler (401)
-  // =======================
   useEffect(() => {
     setUnauthorizedHandler(async (reason) => {
       debugLog("unauthorized handler fired:", reason);
 
-      // tenta refresh imediato
       try {
         const ok = await tryRefreshNow();
         if (ok) {
@@ -374,12 +418,11 @@ export default function App() {
             return true;
           }
         }
-      } catch {
-        // ignore
-      }
+      } catch {}
 
       emitAuthFail();
       clearHdudSession();
+      clearAfterLoginPath();
       setToken(null);
       setSessionExpiredNotice("Sessão expirada. Faça login novamente.");
       redirectToLogin("session_expired");
@@ -387,9 +430,6 @@ export default function App() {
     });
   }, []);
 
-  // =======================
-  // Preventive refresh timer
-  // =======================
   useEffect(() => {
     if (!token) return;
 
@@ -420,9 +460,6 @@ export default function App() {
     };
   }, [token]);
 
-  // =======================
-  // Activity refresh
-  // =======================
   useEffect(() => {
     function onActivity() {
       lastActivityAtRef.current = Date.now();
@@ -486,38 +523,193 @@ export default function App() {
   const isAuthed = useMemo(() => !!token, [token]);
 
   return (
-    <Routes>
-      <Route
-        path="/login"
-        element={
-          isAuthed ? <Navigate to="/dashboard" replace /> : <Login onLoggedIn={handleLoggedIn} />
+    <>
+      <Routes>
+        <Route
+          path="/login"
+          element={
+            !bootstrapped ? (
+              <div
+                style={{
+                  minHeight: "100vh",
+                  display: "grid",
+                  placeItems: "center",
+                  background: "#f5f1e8",
+                  color: "#111827",
+                  fontFamily: "inherit",
+                }}
+              >
+                <div
+                  style={{
+                    padding: 24,
+                    borderRadius: 20,
+                    background: "#ffffff",
+                    border: "1px solid #e5e7eb",
+                    boxShadow: "0 18px 40px rgba(15,23,42,0.08)",
+                    fontWeight: 800,
+                    fontSize: 14,
+                  }}
+                >
+                  Preparando sua experiência...
+                </div>
+              </div>
+            ) : isAuthed ? (
+              <Navigate to="/dashboard" replace />
+            ) : (
+              <Login onLoggedIn={(accessToken) => handleLoggedIn(accessToken)} />
+            )
+          }
+        />
+
+        <Route
+          path="/signup"
+          element={
+            !bootstrapped ? (
+              <div
+                style={{
+                  minHeight: "100vh",
+                  display: "grid",
+                  placeItems: "center",
+                  background: "#f5f1e8",
+                  color: "#111827",
+                  fontFamily: "inherit",
+                }}
+              >
+                <div
+                  style={{
+                    padding: 24,
+                    borderRadius: 20,
+                    background: "#ffffff",
+                    border: "1px solid #e5e7eb",
+                    boxShadow: "0 18px 40px rgba(15,23,42,0.08)",
+                    fontWeight: 800,
+                    fontSize: 14,
+                  }}
+                >
+                  Preparando sua experiência...
+                </div>
+              </div>
+            ) : isAuthed ? (
+              <Navigate to="/dashboard" replace />
+            ) : (
+              <Signup
+                onLoggedIn={(accessToken) =>
+                  handleLoggedIn(accessToken, { forceDashboard: true })
+                }
+              />
+            )
+          }
+        />
+
+        <Route
+          element={
+            <ProtectedAppArea
+              bootstrapped={bootstrapped}
+              isAuthed={isAuthed}
+              onLogout={handleLogout}
+            />
+          }
+        >
+          <Route path="/dashboard" element={<DashboardPage />} />
+          <Route path="/feed" element={<FeedPage />} />
+          <Route path="/chapters" element={<ChaptersPage />} />
+          <Route path="/timeline" element={<TimelinePage />} />
+          <Route path="/profile" element={<ProfilePage />} />
+          <Route path="/network" element={<NetworkPage />} />
+          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/plans" element={<PlansPage />} />
+
+          <Route
+            path="/memories/:id"
+            element={<MemoryDetailPage token={token} onLogout={handleLogout} />}
+          />
+          <Route
+            path="/memories"
+            element={<MemoriesPage token={token} onLogout={handleLogout} />}
+          />
+        </Route>
+
+        <Route
+          path="/"
+          element={
+            !bootstrapped ? (
+              <div
+                style={{
+                  minHeight: "100vh",
+                  display: "grid",
+                  placeItems: "center",
+                  background: "#f5f1e8",
+                  color: "#111827",
+                  fontFamily: "inherit",
+                }}
+              >
+                <div
+                  style={{
+                    padding: 24,
+                    borderRadius: 20,
+                    background: "#ffffff",
+                    border: "1px solid #e5e7eb",
+                    boxShadow: "0 18px 40px rgba(15,23,42,0.08)",
+                    fontWeight: 800,
+                    fontSize: 14,
+                  }}
+                >
+                  Preparando sua experiência...
+                </div>
+              </div>
+            ) : (
+              <Navigate to={isAuthed ? "/dashboard" : "/login"} replace />
+            )
+          }
+        />
+
+        <Route
+          path="*"
+          element={
+            !bootstrapped ? (
+              <div
+                style={{
+                  minHeight: "100vh",
+                  display: "grid",
+                  placeItems: "center",
+                  background: "#f5f1e8",
+                  color: "#111827",
+                  fontFamily: "inherit",
+                }}
+              >
+                <div
+                  style={{
+                    padding: 24,
+                    borderRadius: 20,
+                    background: "#ffffff",
+                    border: "1px solid #e5e7eb",
+                    boxShadow: "0 18px 40px rgba(15,23,42,0.08)",
+                    fontWeight: 800,
+                    fontSize: 14,
+                  }}
+                >
+                  Preparando sua experiência...
+                </div>
+              </div>
+            ) : (
+              <Navigate to={isAuthed ? "/dashboard" : "/login"} replace />
+            )
+          }
+        />
+      </Routes>
+
+      <QuotaModal
+        open={quotaModal.open}
+        type={quotaModal.type}
+        detail={quotaModal.detail}
+        onClose={() =>
+          setQuotaModal({
+            open: false,
+            type: null,
+            detail: undefined,
+          })
         }
       />
-
-      <Route element={<AppShell onLogout={handleLogout} />}>
-        <Route path="/dashboard" element={<DashboardPage />} />
-        <Route path="/feed" element={<FeedPage />} />
-        <Route path="/chapters" element={<ChaptersPage />} />
-        <Route path="/timeline" element={<TimelinePage />} />
-        <Route path="/profile" element={<ProfilePage />} />
-        <Route path="/network" element={<NetworkPage />} />
-
-        {/* ✅ Settings agora é 100% paletas (via HdudThemeProvider). */}
-        <Route path="/settings" element={<SettingsPage />} />
-
-        {/* ✅ Memórias: detalhe antes da lista (garante rota correta /memories/:id) */}
-        <Route
-          path="/memories/:id"
-          element={<MemoryDetailPage token={token} onLogout={handleLogout} />}
-        />
-        <Route
-          path="/memories"
-          element={<MemoriesPage token={token} onLogout={handleLogout} />}
-        />
-      </Route>
-
-      <Route path="/" element={<Navigate to={isAuthed ? "/dashboard" : "/login"} replace />} />
-      <Route path="*" element={<Navigate to={isAuthed ? "/dashboard" : "/login"} replace />} />
-    </Routes>
+    </>
   );
 }

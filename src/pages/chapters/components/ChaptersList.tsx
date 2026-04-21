@@ -30,6 +30,11 @@ export default function ChaptersList({
   onOpenChapter,
   onClearFilters,
 }: Props) {
+  function handleOpenChapter(chapterId: number) {
+    if (!confirmIfDirty(`Abrir capítulo #${chapterId}`)) return;
+    onOpenChapter(chapterId);
+  }
+
   return (
     <div style={ui.card}>
       <div
@@ -44,7 +49,9 @@ export default function ChaptersList({
         <div style={ui.cardTitle}>Capítulos existentes</div>
 
         <div style={{ opacity: 0.75, fontSize: 12, fontWeight: 900 }}>
-          {items.length === allItemsCount ? `${allItemsCount} capítulo(s)` : `${items.length}/${allItemsCount} capítulo(s)`}
+          {items.length === allItemsCount
+            ? `${allItemsCount} capítulo(s)`
+            : `${items.length}/${allItemsCount} capítulo(s)`}
         </div>
       </div>
 
@@ -81,21 +88,20 @@ export default function ChaptersList({
                   ...ui.row,
                   ...(hovered ? ui.rowHover : null),
                   ...(selected ? ui.rowSelected : null),
+                  cursor: "pointer",
                 }}
                 onMouseEnter={() => setHoverId(c.chapter_id)}
                 onMouseLeave={() => setHoverId((v) => (v === c.chapter_id ? null : v))}
-                onClick={() => {
-                  if (!confirmIfDirty(`Abrir capítulo #${c.chapter_id}`)) return;
-                  onOpenChapter(c.chapter_id);
-                }}
-                title="Abrir capítulo"
+                onClick={() => handleOpenChapter(c.chapter_id)}
+                onDoubleClick={() => handleOpenChapter(c.chapter_id)}
+                title={`Abrir capítulo #${c.chapter_id}`}
                 role="button"
                 tabIndex={0}
+                aria-label={`Abrir capítulo ${c.title?.trim() ? c.title : `#${c.chapter_id}`}`}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
-                    if (!confirmIfDirty(`Abrir capítulo #${c.chapter_id}`)) return;
-                    onOpenChapter(c.chapter_id);
+                    handleOpenChapter(c.chapter_id);
                   }
                 }}
               >
@@ -103,10 +109,14 @@ export default function ChaptersList({
 
                 <div style={ui.rowTop}>
                   <div style={{ minWidth: 0 }}>
-                    <p style={ui.rowTitle}>{c.title?.trim() ? c.title : `Capítulo #${c.chapter_id}`}</p>
+                    <p style={ui.rowTitle}>
+                      {c.title?.trim() ? c.title : `Capítulo #${c.chapter_id}`}
+                    </p>
                   </div>
 
-                  <div style={ui.rowMeta}>{formatDateBRShort(c.updated_at || c.created_at)}</div>
+                  <div style={ui.rowMeta}>
+                    {formatDateBRShort(c.updated_at || c.created_at)}
+                  </div>
                 </div>
 
                 <div style={ui.rowSub}>
@@ -125,7 +135,9 @@ export default function ChaptersList({
                   }}
                 >
                   <div style={ui.pill}>ID {c.chapter_id}</div>
-                  <div style={ui.pill}>{c.status === "PUBLIC" ? "Público" : "Rascunho"}</div>
+                  <div style={ui.pill}>
+                    {c.status === "PUBLIC" ? "Público" : "Rascunho"}
+                  </div>
                   {c.current_version_id ? <div style={ui.pill}>v{c.current_version_id}</div> : null}
                   {c.published_at ? <div style={ui.pill}>Publicado</div> : null}
                 </div>
