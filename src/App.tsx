@@ -18,6 +18,7 @@ import ProfilePage from "./pages/ProfilePage";
 import SettingsPage from "./pages/SettingsPage";
 import NetworkPage from "./pages/NetworkPage";
 import PlansPage from "./pages/PlansPage";
+import { AuthProvider } from "./context/AuthContext";
 
 import QuotaModal from "./components/quota/QuotaModal";
 import { setQuotaHandler } from "./lib/quotaInterceptor";
@@ -59,7 +60,10 @@ function clearHdudSession() {
     "HDUD_AUTHOR_ID",
     "user_id",
     "email",
+    "HDUD_PROFILE",
+    "HDUD_DIRTY",
   ];
+
   for (const k of keys) localStorage.removeItem(k);
 }
 
@@ -348,6 +352,10 @@ export default function App() {
     setTokenToStorage(accessToken);
     setToken(accessToken);
 
+    try {
+      window.dispatchEvent(new Event("hdud:auth-changed"));
+    } catch {}
+
     const forceDashboard = !!options?.forceDashboard;
 
     if (forceDashboard) {
@@ -398,6 +406,10 @@ export default function App() {
       clearAfterLoginPath();
       setToken(null);
       setSessionExpiredNotice(null);
+
+      try {
+        window.dispatchEvent(new Event("hdud:auth-changed"));
+      } catch {}
     } finally {
       redirectToLogin("logout");
     }
@@ -425,6 +437,11 @@ export default function App() {
       clearAfterLoginPath();
       setToken(null);
       setSessionExpiredNotice("Sessão expirada. Faça login novamente.");
+
+      try {
+        window.dispatchEvent(new Event("hdud:auth-changed"));
+      } catch {}
+
       redirectToLogin("session_expired");
       return false;
     });
@@ -447,6 +464,10 @@ export default function App() {
             setTokenToStorage(t);
             setToken(t);
             emitAuthRefreshed();
+
+            try {
+              window.dispatchEvent(new Event("hdud:auth-changed"));
+            } catch {}
           }
         }
       } catch {
@@ -504,6 +525,10 @@ export default function App() {
               setTokenToStorage(t);
               setToken(t);
               emitAuthRefreshed();
+
+              try {
+                window.dispatchEvent(new Event("hdud:auth-changed"));
+              } catch {}
             }
           }
         } catch {
@@ -523,193 +548,195 @@ export default function App() {
   const isAuthed = useMemo(() => !!token, [token]);
 
   return (
-    <>
-      <Routes>
-        <Route
-          path="/login"
-          element={
-            !bootstrapped ? (
-              <div
-                style={{
-                  minHeight: "100vh",
-                  display: "grid",
-                  placeItems: "center",
-                  background: "#f5f1e8",
-                  color: "#111827",
-                  fontFamily: "inherit",
-                }}
-              >
+    <AuthProvider>
+      <>
+        <Routes>
+          <Route
+            path="/login"
+            element={
+              !bootstrapped ? (
                 <div
                   style={{
-                    padding: 24,
-                    borderRadius: 20,
-                    background: "#ffffff",
-                    border: "1px solid #e5e7eb",
-                    boxShadow: "0 18px 40px rgba(15,23,42,0.08)",
-                    fontWeight: 800,
-                    fontSize: 14,
+                    minHeight: "100vh",
+                    display: "grid",
+                    placeItems: "center",
+                    background: "#f5f1e8",
+                    color: "#111827",
+                    fontFamily: "inherit",
                   }}
                 >
-                  Preparando sua experiência...
+                  <div
+                    style={{
+                      padding: 24,
+                      borderRadius: 20,
+                      background: "#ffffff",
+                      border: "1px solid #e5e7eb",
+                      boxShadow: "0 18px 40px rgba(15,23,42,0.08)",
+                      fontWeight: 800,
+                      fontSize: 14,
+                    }}
+                  >
+                    Preparando sua experiência...
+                  </div>
                 </div>
-              </div>
-            ) : isAuthed ? (
-              <Navigate to="/dashboard" replace />
-            ) : (
-              <Login onLoggedIn={(accessToken) => handleLoggedIn(accessToken)} />
-            )
-          }
-        />
+              ) : isAuthed ? (
+                <Navigate to="/dashboard" replace />
+              ) : (
+                <Login onLoggedIn={(accessToken) => handleLoggedIn(accessToken)} />
+              )
+            }
+          />
 
-        <Route
-          path="/signup"
-          element={
-            !bootstrapped ? (
-              <div
-                style={{
-                  minHeight: "100vh",
-                  display: "grid",
-                  placeItems: "center",
-                  background: "#f5f1e8",
-                  color: "#111827",
-                  fontFamily: "inherit",
-                }}
-              >
+          <Route
+            path="/signup"
+            element={
+              !bootstrapped ? (
                 <div
                   style={{
-                    padding: 24,
-                    borderRadius: 20,
-                    background: "#ffffff",
-                    border: "1px solid #e5e7eb",
-                    boxShadow: "0 18px 40px rgba(15,23,42,0.08)",
-                    fontWeight: 800,
-                    fontSize: 14,
+                    minHeight: "100vh",
+                    display: "grid",
+                    placeItems: "center",
+                    background: "#f5f1e8",
+                    color: "#111827",
+                    fontFamily: "inherit",
                   }}
                 >
-                  Preparando sua experiência...
+                  <div
+                    style={{
+                      padding: 24,
+                      borderRadius: 20,
+                      background: "#ffffff",
+                      border: "1px solid #e5e7eb",
+                      boxShadow: "0 18px 40px rgba(15,23,42,0.08)",
+                      fontWeight: 800,
+                      fontSize: 14,
+                    }}
+                  >
+                    Preparando sua experiência...
+                  </div>
                 </div>
-              </div>
-            ) : isAuthed ? (
-              <Navigate to="/dashboard" replace />
-            ) : (
-              <Signup
-                onLoggedIn={(accessToken) =>
-                  handleLoggedIn(accessToken, { forceDashboard: true })
-                }
+              ) : isAuthed ? (
+                <Navigate to="/dashboard" replace />
+              ) : (
+                <Signup
+                  onLoggedIn={(accessToken) =>
+                    handleLoggedIn(accessToken, { forceDashboard: true })
+                  }
+                />
+              )
+            }
+          />
+
+          <Route
+            element={
+              <ProtectedAppArea
+                bootstrapped={bootstrapped}
+                isAuthed={isAuthed}
+                onLogout={handleLogout}
               />
-            )
-          }
-        />
+            }
+          >
+            <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/feed" element={<FeedPage />} />
+            <Route path="/chapters" element={<ChaptersPage />} />
+            <Route path="/timeline" element={<TimelinePage />} />
+            <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/network" element={<NetworkPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/plans" element={<PlansPage />} />
 
-        <Route
-          element={
-            <ProtectedAppArea
-              bootstrapped={bootstrapped}
-              isAuthed={isAuthed}
-              onLogout={handleLogout}
+            <Route
+              path="/memories/:id"
+              element={<MemoryDetailPage token={token} onLogout={handleLogout} />}
             />
-          }
-        >
-          <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/feed" element={<FeedPage />} />
-          <Route path="/chapters" element={<ChaptersPage />} />
-          <Route path="/timeline" element={<TimelinePage />} />
-          <Route path="/profile" element={<ProfilePage />} />
-          <Route path="/network" element={<NetworkPage />} />
-          <Route path="/settings" element={<SettingsPage />} />
-          <Route path="/plans" element={<PlansPage />} />
+            <Route
+              path="/memories"
+              element={<MemoriesPage token={token} onLogout={handleLogout} />}
+            />
+          </Route>
 
           <Route
-            path="/memories/:id"
-            element={<MemoryDetailPage token={token} onLogout={handleLogout} />}
+            path="/"
+            element={
+              !bootstrapped ? (
+                <div
+                  style={{
+                    minHeight: "100vh",
+                    display: "grid",
+                    placeItems: "center",
+                    background: "#f5f1e8",
+                    color: "#111827",
+                    fontFamily: "inherit",
+                  }}
+                >
+                  <div
+                    style={{
+                      padding: 24,
+                      borderRadius: 20,
+                      background: "#ffffff",
+                      border: "1px solid #e5e7eb",
+                      boxShadow: "0 18px 40px rgba(15,23,42,0.08)",
+                      fontWeight: 800,
+                      fontSize: 14,
+                    }}
+                  >
+                    Preparando sua experiência...
+                  </div>
+                </div>
+              ) : (
+                <Navigate to={isAuthed ? "/dashboard" : "/login"} replace />
+              )
+            }
           />
+
           <Route
-            path="/memories"
-            element={<MemoriesPage token={token} onLogout={handleLogout} />}
+            path="*"
+            element={
+              !bootstrapped ? (
+                <div
+                  style={{
+                    minHeight: "100vh",
+                    display: "grid",
+                    placeItems: "center",
+                    background: "#f5f1e8",
+                    color: "#111827",
+                    fontFamily: "inherit",
+                  }}
+                >
+                  <div
+                    style={{
+                      padding: 24,
+                      borderRadius: 20,
+                      background: "#ffffff",
+                      border: "1px solid #e5e7eb",
+                      boxShadow: "0 18px 40px rgba(15,23,42,0.08)",
+                      fontWeight: 800,
+                      fontSize: 14,
+                    }}
+                  >
+                    Preparando sua experiência...
+                  </div>
+                </div>
+              ) : (
+                <Navigate to={isAuthed ? "/dashboard" : "/login"} replace />
+              )
+            }
           />
-        </Route>
+        </Routes>
 
-        <Route
-          path="/"
-          element={
-            !bootstrapped ? (
-              <div
-                style={{
-                  minHeight: "100vh",
-                  display: "grid",
-                  placeItems: "center",
-                  background: "#f5f1e8",
-                  color: "#111827",
-                  fontFamily: "inherit",
-                }}
-              >
-                <div
-                  style={{
-                    padding: 24,
-                    borderRadius: 20,
-                    background: "#ffffff",
-                    border: "1px solid #e5e7eb",
-                    boxShadow: "0 18px 40px rgba(15,23,42,0.08)",
-                    fontWeight: 800,
-                    fontSize: 14,
-                  }}
-                >
-                  Preparando sua experiência...
-                </div>
-              </div>
-            ) : (
-              <Navigate to={isAuthed ? "/dashboard" : "/login"} replace />
-            )
+        <QuotaModal
+          open={quotaModal.open}
+          type={quotaModal.type}
+          detail={quotaModal.detail}
+          onClose={() =>
+            setQuotaModal({
+              open: false,
+              type: null,
+              detail: undefined,
+            })
           }
         />
-
-        <Route
-          path="*"
-          element={
-            !bootstrapped ? (
-              <div
-                style={{
-                  minHeight: "100vh",
-                  display: "grid",
-                  placeItems: "center",
-                  background: "#f5f1e8",
-                  color: "#111827",
-                  fontFamily: "inherit",
-                }}
-              >
-                <div
-                  style={{
-                    padding: 24,
-                    borderRadius: 20,
-                    background: "#ffffff",
-                    border: "1px solid #e5e7eb",
-                    boxShadow: "0 18px 40px rgba(15,23,42,0.08)",
-                    fontWeight: 800,
-                    fontSize: 14,
-                  }}
-                >
-                  Preparando sua experiência...
-                </div>
-              </div>
-            ) : (
-              <Navigate to={isAuthed ? "/dashboard" : "/login"} replace />
-            )
-          }
-        />
-      </Routes>
-
-      <QuotaModal
-        open={quotaModal.open}
-        type={quotaModal.type}
-        detail={quotaModal.detail}
-        onClose={() =>
-          setQuotaModal({
-            open: false,
-            type: null,
-            detail: undefined,
-          })
-        }
-      />
-    </>
+      </>
+    </AuthProvider>
   );
 }

@@ -863,3 +863,131 @@ textarea {
   background: var(--hdud-surface-2);
   border: 1px solid var(--hdud-border);
 }
+
+/* =========================================================
+   HDUD EXPERIENCE LANGUAGE — v1.1
+   Atmosfera, profundidade, motion e publicação viva.
+   Aditivo: não altera contratos, API, auth, CDN ou interações.
+   ========================================================= */
+
+:root {
+  --hdud-space-1: 4px;
+  --hdud-space-2: 8px;
+  --hdud-space-3: 12px;
+  --hdud-space-4: 16px;
+  --hdud-space-5: 20px;
+  --hdud-space-6: 24px;
+  --hdud-space-8: 32px;
+
+  --hdud-motion-fast: 140ms cubic-bezier(.2,.8,.2,1);
+  --hdud-motion-soft: 190ms cubic-bezier(.2,.8,.2,1);
+  --hdud-motion-slow: 280ms cubic-bezier(.16,1,.3,1);
+
+  --hdud-depth-publication:
+    0 18px 48px color-mix(in srgb, var(--hdud-shadow-2) 14%, transparent),
+    0 2px 10px color-mix(in srgb, var(--hdud-shadow-1) 9%, transparent);
+
+  --hdud-depth-publication-hover:
+    0 28px 80px color-mix(in srgb, var(--hdud-shadow-2) 22%, transparent),
+    0 8px 24px color-mix(in srgb, var(--hdud-shadow-1) 14%, transparent);
+
+  --hdud-light-narrative:
+    radial-gradient(520px 260px at 18% 0%, color-mix(in srgb, var(--hdud-accent-bg) 42%, transparent), transparent 66%),
+    radial-gradient(420px 240px at 92% 8%, color-mix(in srgb, var(--hdud-warn-bg) 22%, transparent), transparent 72%);
+
+  --hdud-border-atmospheric: color-mix(in srgb, var(--hdud-border) 62%, transparent);
+}
+
+@keyframes hdudSoftAppear {
+  from { opacity: 0; transform: translateY(8px) scale(.992); filter: blur(3px); }
+  to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+
+@keyframes hdudBreath {
+  0%, 100% { opacity: .72; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.035); }
+}
+
+.hdud-shell-atmosphere {
+  position: relative;
+  isolation: isolate;
+}
+
+.hdud-shell-atmosphere::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(720px 360px at 52% 0%, color-mix(in srgb, var(--hdud-accent-bg) 20%, transparent), transparent 70%),
+    linear-gradient(180deg, color-mix(in srgb, var(--hdud-surface-2) 18%, transparent), transparent 34%);
+  opacity: .72;
+  z-index: 0;
+}
+
+.hdud-shell-atmosphere > * {
+  position: relative;
+  z-index: 1;
+}
+
+.hdud-shell-main-scroll {
+  scroll-behavior: smooth;
+}
+
+.hdud-feed-card-viva {
+  animation: hdudSoftAppear var(--hdud-motion-slow) both;
+  will-change: transform, box-shadow, border-color;
+}
+
+.hdud-feed-card-viva::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--hdud-light-narrative);
+  opacity: .42;
+  mix-blend-mode: normal;
+}
+
+.hdud-feed-card-viva::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  border-radius: 29px;
+  pointer-events: none;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.46),
+    inset 0 -1px 0 rgba(255,255,255,.18);
+}
+
+.hdud-feed-card-viva:hover {
+  filter: saturate(1.015);
+}
+
+.hdud-feed-card-viva button:focus-visible,
+.hdud-dashboard-vivo button:focus-visible,
+.hdud-shell-atmosphere a:focus-visible,
+.hdud-shell-atmosphere button:focus-visible {
+  outline: 2px solid var(--hdud-focus-ring);
+  outline-offset: 3px;
+  box-shadow: var(--hdud-focus-shadow);
+}
+
+.hdud-dashboard-vivo {
+  animation: hdudSoftAppear 220ms cubic-bezier(.16,1,.3,1) both;
+}
+
+.hdud-dashboard-vivo [data-hdud-live-dot="true"],
+.hdud-shell-atmosphere [data-hdud-live-dot="true"] {
+  animation: hdudBreath 2.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hdud-feed-card-viva,
+  .hdud-dashboard-vivo,
+  .hdud-dashboard-vivo [data-hdud-live-dot="true"],
+  .hdud-shell-atmosphere [data-hdud-live-dot="true"] {
+    animation: none !important;
+    transition: none !important;
+  }
+}

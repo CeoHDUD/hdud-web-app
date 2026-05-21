@@ -1,11 +1,12 @@
 ﻿// C:\HDUD_DATA\hdud-web-app\src\auth\Login.tsx
+
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 import {
   HDUD_AUTH_NOTICE_KEY,
   HDUD_AUTH_NOTICE_EXPIRED,
   parseJsonSafe,
-  setAuthTokens,
 } from "../lib/api";
 
 type LoginResponse = {
@@ -13,7 +14,7 @@ type LoginResponse = {
   refresh_token?: string;
   accessToken?: string;
   refreshToken?: string;
-  user?: {
+  user?: Record<string, any> & {
     authorId?: string | number;
     author_id?: string | number;
   };
@@ -32,8 +33,132 @@ type MemoryBubble = {
   rotate?: number;
 };
 
+function asPlainObject(value: any): Record<string, any> | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  return value as Record<string, any>;
+}
+
+function normalizeProfilePayload(payload: any): Record<string, any> | null {
+  const root = asPlainObject(payload);
+  if (!root) return null;
+
+  const profileNode = asPlainObject(root.profile);
+  const authorNode = asPlainObject(root.author);
+  const userNode = asPlainObject(root.user);
+  const dataNode = asPlainObject(root.data);
+
+  const base = profileNode || authorNode || userNode || dataNode || root;
+
+  const merged = {
+    ...(userNode || {}),
+    ...(authorNode || {}),
+    ...(profileNode || {}),
+    ...(dataNode || {}),
+    ...(base || {}),
+  } as Record<string, any>;
+
+  const authorId =
+    merged.author_id ??
+    merged.authorId ??
+    authorNode?.author_id ??
+    authorNode?.authorId ??
+    userNode?.author_id ??
+    userNode?.authorId ??
+    profileNode?.author_id ??
+    profileNode?.authorId ??
+    null;
+
+  const name =
+    merged.name ??
+    merged.display_name ??
+    merged.name_public ??
+    merged.author_name ??
+    authorNode?.name_public ??
+    authorNode?.name ??
+    profileNode?.display_name ??
+    profileNode?.name ??
+    null;
+
+  const avatarUrl =
+    merged.avatar_url ??
+    merged.avatarUrl ??
+    merged.photo_url ??
+    merged.photoUrl ??
+    authorNode?.avatar_url ??
+    profileNode?.avatar_url ??
+    null;
+
+  const headline =
+    merged.headline ??
+    merged.role ??
+    merged.title ??
+    profileNode?.headline ??
+    profileNode?.role ??
+    "";
+
+  const bio =
+    merged.bio ??
+    merged.subtitle ??
+    merged.description ??
+    merged.location_label ??
+    profileNode?.bio ??
+    profileNode?.description ??
+    "";
+
+  return {
+    ...merged,
+    author_id: authorId,
+    authorId,
+    name,
+    display_name: merged.display_name ?? name,
+    name_public: merged.name_public ?? name,
+    avatar_url: avatarUrl,
+    bio,
+    headline,
+  };
+}
+
+function hasUsefulProfile(profile: any): boolean {
+  const p = normalizeProfilePayload(profile);
+  if (!p) return false;
+
+  const name = String(p.name ?? p.display_name ?? p.name_public ?? "").trim();
+  const avatar = String(p.avatar_url ?? "").trim();
+
+  return !!avatar || (!!name && name !== "Autor HDUD");
+}
+
+async function fetchProfileWithFallback(accessToken: string): Promise<Record<string, any> | null> {
+  const endpoints = ["/api/me/profile", "/me/profile", "/profile"];
+
+  for (const endpoint of endpoints) {
+    try {
+      const res = await fetch(endpoint, {
+        method: "GET",
+        cache: "no-store",
+        headers: { Authorization: "Bearer " + accessToken },
+      });
+
+      if (!res.ok) continue;
+
+      const json = await res.json().catch(() => null);
+      const normalized = normalizeProfilePayload(json);
+
+      if (normalized && hasUsefulProfile(normalized)) {
+        return normalized;
+      }
+    } catch {
+      // tenta próximo endpoint
+    }
+  }
+
+  return null;
+}
+
+
 export default function Login({ onLoggedIn }: Props) {
   const navigate = useNavigate();
+  const { setAuth } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -229,17 +354,32 @@ export default function Login({ onLoggedIn }: Props) {
         throw new Error("Login retornou sem access token.");
       }
 
-      setAuthTokens(String(accessToken), refreshToken ? String(refreshToken) : undefined);
+      const accessTokenString = String(accessToken);
+      const refreshTokenString = refreshToken ? String(refreshToken) : null;
 
-      if (authorId !== null && authorId !== undefined && String(authorId).trim()) {
-        localStorage.setItem("author_id", String(authorId));
-        localStorage.setItem("HDUD_AUTHOR_ID", String(authorId));
+      setAuth(accessTokenString, data.user ?? null, refreshTokenString);
+
+      const hydratedProfile = await fetchProfileWithFallback(accessTokenString);
+      const finalProfile = hydratedProfile ?? normalizeProfilePayload(data.user) ?? data.user ?? null;
+      const finalAuthorId =
+        finalProfile?.author_id ??
+        finalProfile?.authorId ??
+        authorId ??
+        null;
+
+      if (finalProfile) {
+        setAuth(accessTokenString, finalProfile, refreshTokenString);
+      }
+
+      if (finalAuthorId !== null && finalAuthorId !== undefined && String(finalAuthorId).trim()) {
+        localStorage.setItem("author_id", String(finalAuthorId));
+        localStorage.setItem("HDUD_AUTHOR_ID", String(finalAuthorId));
       } else {
         localStorage.removeItem("author_id");
         localStorage.removeItem("HDUD_AUTHOR_ID");
       }
 
-      onLoggedIn(String(accessToken));
+      onLoggedIn(accessTokenString);
       navigate("/dashboard", { replace: true });
     } catch (err: any) {
       setErrorMsg(err?.message || "Erro inesperado no login.");

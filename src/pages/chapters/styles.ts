@@ -3,16 +3,26 @@
 import React from "react";
 
 export function buildChaptersPageUI() {
-  const page: React.CSSProperties = { padding: 0, color: "var(--hdud-text)" };
+  const page: React.CSSProperties = {
+    padding: 0,
+    color: "var(--hdud-text)",
+    width: "100%",
+    maxWidth: "100%",
+    minWidth: 0,
+    overflowX: "hidden",
+    boxSizing: "border-box",
+  };
 
   const container: React.CSSProperties = {
     width: "100%",
-    maxWidth: 1920,
+    maxWidth: 1180,
     margin: "0 auto",
-    padding: "18px clamp(16px, 2.2vw, 36px)",
+    padding: "18px clamp(12px, 1.8vw, 28px)",
     paddingBottom: 140,
     boxSizing: "border-box",
     position: "relative",
+    minWidth: 0,
+    overflowX: "hidden",
   };
 
   const headerCard: React.CSSProperties = {
@@ -24,12 +34,16 @@ export function buildChaptersPageUI() {
     border: "1px solid var(--hdud-border)",
     position: "relative",
     overflow: "hidden",
+    minWidth: 0,
+    maxWidth: "100%",
+    boxSizing: "border-box",
   };
 
   const headerGlow: React.CSSProperties = {
     position: "absolute",
     inset: -60,
-    background: "radial-gradient(closest-side, rgba(0,0,0,0.06), transparent 60%)",
+    background:
+      "radial-gradient(closest-side, rgba(0,0,0,0.06), transparent 60%)",
     pointerEvents: "none",
     opacity: 0.55,
     filter: "blur(2px)",
@@ -44,6 +58,7 @@ export function buildChaptersPageUI() {
     flexWrap: "wrap",
     position: "relative",
     zIndex: 1,
+    minWidth: 0,
   };
 
   const h1: React.CSSProperties = {
@@ -70,6 +85,8 @@ export function buildChaptersPageUI() {
     marginTop: 14,
     position: "relative",
     zIndex: 1,
+    minWidth: 0,
+    maxWidth: "100%",
   };
 
   const spacer: React.CSSProperties = { flex: "1 1 auto" };
@@ -82,6 +99,9 @@ export function buildChaptersPageUI() {
     border: "1px solid var(--hdud-border)",
     marginBottom: 14,
     overflowX: "hidden",
+    minWidth: 0,
+    maxWidth: "100%",
+    boxSizing: "border-box",
   };
 
   const cardTitle: React.CSSProperties = {
@@ -149,7 +169,8 @@ export function buildChaptersPageUI() {
     fontWeight: 900,
     whiteSpace: "nowrap",
     boxShadow: "var(--hdud-shadow-soft)",
-    transition: "transform 140ms ease, box-shadow 140ms ease, opacity 140ms ease",
+    transition:
+      "transform 140ms ease, box-shadow 140ms ease, opacity 140ms ease",
     opacity: 1,
     maxWidth: "100%",
   };
@@ -182,7 +203,7 @@ export function buildChaptersPageUI() {
 
   const grid2: React.CSSProperties = {
     display: "grid",
-    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+    gridTemplateColumns: "repeat(auto-fit, minmax(min(260px, 100%), 1fr))",
     gap: 10,
   };
 
@@ -193,7 +214,8 @@ export function buildChaptersPageUI() {
     padding: 14,
     boxShadow: "var(--hdud-shadow-soft)",
     cursor: "pointer",
-    transition: "transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease",
+    transition:
+      "transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease",
     position: "relative",
   };
 
@@ -216,7 +238,11 @@ export function buildChaptersPageUI() {
     overflow: "hidden",
   };
 
-  const listWrap: React.CSSProperties = { display: "grid", gap: 10, marginTop: 10 };
+  const listWrap: React.CSSProperties = {
+    display: "grid",
+    gap: 10,
+    marginTop: 10,
+  };
 
   const row: React.CSSProperties = {
     border: "1px solid var(--hdud-border)",
@@ -225,7 +251,8 @@ export function buildChaptersPageUI() {
     padding: 12,
     cursor: "pointer",
     boxShadow: "var(--hdud-shadow-soft)",
-    transition: "transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease",
+    transition:
+      "transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease",
     transform: "translate3d(0,0,0)",
     userSelect: "none",
     position: "relative",
@@ -261,11 +288,26 @@ export function buildChaptersPageUI() {
     justifyContent: "space-between",
     gap: 12,
     alignItems: "baseline",
+    flexWrap: "wrap",
+    minWidth: 0,
   };
 
-  const rowTitle: React.CSSProperties = { fontWeight: 950, fontSize: 14, margin: 0, letterSpacing: -0.2 };
+  const rowTitle: React.CSSProperties = {
+    fontWeight: 950,
+    fontSize: 14,
+    margin: 0,
+    letterSpacing: -0.2,
+    minWidth: 0,
+    overflowWrap: "anywhere",
+  };
 
-  const rowMeta: React.CSSProperties = { opacity: 0.75, fontSize: 12, whiteSpace: "nowrap", fontWeight: 800 };
+  const rowMeta: React.CSSProperties = {
+    opacity: 0.75,
+    fontSize: 12,
+    whiteSpace: "nowrap",
+    fontWeight: 800,
+    maxWidth: "100%",
+  };
 
   const rowSub: React.CSSProperties = {
     opacity: 0.82,
@@ -286,9 +328,18 @@ export function buildChaptersPageUI() {
     opacity: 0.9,
   };
 
-  const emptyTitle: React.CSSProperties = { margin: 0, fontWeight: 950, letterSpacing: -0.2 };
+  const emptyTitle: React.CSSProperties = {
+    margin: 0,
+    fontWeight: 950,
+    letterSpacing: -0.2,
+  };
 
-  const emptyText: React.CSSProperties = { marginTop: 6, opacity: 0.82, fontWeight: 750, lineHeight: 1.35 };
+  const emptyText: React.CSSProperties = {
+    marginTop: 6,
+    opacity: 0.82,
+    fontWeight: 750,
+    lineHeight: 1.35,
+  };
 
   const stickyActionsWrap: React.CSSProperties = {
     position: "sticky",
@@ -296,7 +347,8 @@ export function buildChaptersPageUI() {
     zIndex: 20,
     marginTop: 14,
     paddingTop: 10,
-    background: "linear-gradient(180deg, rgba(255,255,255,0.00), rgba(255,255,255,0.85) 22%, rgba(255,255,255,0.95))",
+    background:
+      "linear-gradient(180deg, rgba(255,255,255,0.00), rgba(255,255,255,0.85) 22%, rgba(255,255,255,0.95))",
     backdropFilter: "blur(6px)",
     borderTop: "1px solid rgba(0,0,0,0.06)",
   };

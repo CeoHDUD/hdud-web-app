@@ -1,4 +1,5 @@
 // C:\HDUD_DATA\hdud-web-app\src\memories\MemoryDetailPage.tsx
+
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useUsage } from "../hooks/useUsage";
@@ -133,6 +134,77 @@ function toAbsoluteAssetUrl(v: string | null | undefined): string {
   }
 
   return "";
+}
+
+type MemoryImageVariant = "feed" | "original" | "thumb";
+
+function stripMemoryImageRuntimeParams(url: string): string {
+  const clean = String(url || "").trim();
+  if (!clean) return "";
+
+  try {
+    const u = new URL(clean);
+    u.searchParams.delete("variant");
+    u.searchParams.delete("v");
+    return u.toString();
+  } catch {
+    return clean
+      .replace(/([?&])(variant|v)=[^&#]*(&?)/gi, (_match, prefix, _key, suffix) => {
+        if (prefix === "?" && suffix) return "?";
+        if (prefix === "&" && suffix) return "&";
+        return "";
+      })
+      .replace(/[?&]$/, "")
+      .replace(/\?&/, "?");
+  }
+}
+
+function appendMemoryImageRuntimeParams(url: string, params: Record<string, string | number | null | undefined>): string {
+  const clean = String(url || "").trim();
+  if (!clean) return "";
+
+  try {
+    const u = new URL(clean);
+    Object.entries(params).forEach(([key, value]) => {
+      if (value == null || String(value).trim() === "") return;
+      u.searchParams.set(key, String(value));
+    });
+    return u.toString();
+  } catch {
+    const pairs = Object.entries(params)
+      .filter(([, value]) => value != null && String(value).trim() !== "")
+      .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`);
+
+    if (!pairs.length) return clean;
+    return `${clean}${clean.includes("?") ? "&" : "?"}${pairs.join("&")}`;
+  }
+}
+
+function buildMemoryImageVariantUrl(
+  rawUrl: string | null | undefined,
+  variant: MemoryImageVariant,
+  versionSeed: string | number | null | undefined
+): string {
+  const absolute = toAbsoluteAssetUrl(rawUrl);
+  if (!absolute) return "";
+
+  const clean = stripMemoryImageRuntimeParams(absolute);
+
+  if (/\/cdn\/memory-media\/\d+\/memory_\d+\/media_\d+\/(original|feed|thumb)$/i.test(clean)) {
+    return appendMemoryImageRuntimeParams(
+      clean.replace(/\/(original|feed|thumb)$/i, `/${variant}`),
+      { v: versionSeed ?? "1" }
+    );
+  }
+
+  if (clean.includes("/cdn/memories/")) {
+    return appendMemoryImageRuntimeParams(clean, {
+      variant,
+      v: versionSeed ?? "1",
+    });
+  }
+
+  return appendMemoryImageRuntimeParams(clean, { v: versionSeed ?? "1" });
 }
 
 function isAbortError(e: any) {
@@ -2020,40 +2092,52 @@ export default function MemoryDetailPage(props: Props) {
   const diffRows: DiffRow[] =
     showDiff && canCompare ? diffLines(getVersionContent(diffVA), getVersionContent(diffVB)) : [];
 
-  const memoryPhotoSrc = useMemo(() => {
+  const memoryImageVersionSeed = useMemo(() => {
+    return (
+      memory?.versionNumber ??
+      memory?.raw?.meta?.current_version ??
+      memory?.raw?.version_number ??
+      memory?.publishedAt ??
+      memory?.createdAt ??
+      "1"
+    );
+  }, [
+    memory?.createdAt,
+    memory?.publishedAt,
+    memory?.raw?.meta?.current_version,
+    memory?.raw?.version_number,
+    memory?.versionNumber,
+  ]);
+
+  const memoryPhotoBaseUrl = useMemo(() => {
     const explicit = memory?.photoUrl ?? memory?.raw?.photo_url ?? null;
     const explicitAbsolute = toAbsoluteAssetUrl(explicit);
 
-    if (explicitAbsolute) {
-      const versionSeed =
-        memory?.versionNumber ??
-        memory?.raw?.meta?.current_version ??
-        memory?.raw?.version_number ??
-        memory?.createdAt ??
-        "1";
-
-      return `${explicitAbsolute}${explicitAbsolute.includes("?") ? "&" : "?"}v=${encodeURIComponent(
-        String(versionSeed)
-      )}`;
-    }
+    if (explicitAbsolute) return explicitAbsolute;
 
     const authorId = memory?.authorId ?? memory?.raw?.author_id ?? null;
     const memoryId = memory?.id ?? memory?.raw?.memory_id ?? memoryIdNum ?? null;
 
     if (authorId != null && memoryId != null) {
-      return `${getApiBaseUrlAbsolute()}/cdn/memories/${authorId}/${memoryId}?v=${encodeURIComponent(
-        String(
-          memory?.versionNumber ??
-            memory?.raw?.meta?.current_version ??
-            memory?.raw?.version_number ??
-            memory?.createdAt ??
-            "1"
-        )
-      )}`;
+      return `${getApiBaseUrlAbsolute()}/cdn/memories/${authorId}/${memoryId}`;
     }
 
     return "";
   }, [memory, memoryIdNum]);
+
+  /*
+    HDUD MEDIA CONTRACT v3 — LinkedIn-level
+    - Detalhe/hero usa FEED: mesma variante editorial do feed, mantendo a mesma linguagem visual.
+    - Zoom/modal usa ORIGINAL: preserva a imagem completa para inspeção.
+    - O frontend não reprocessa upload, não força canvas 4:3 e não cria moldura dupla.
+  */
+  const memoryPhotoSrc = useMemo(() => {
+    return buildMemoryImageVariantUrl(memoryPhotoBaseUrl, "feed", memoryImageVersionSeed);
+  }, [memoryImageVersionSeed, memoryPhotoBaseUrl]);
+
+  const memoryPhotoOriginalSrc = useMemo(() => {
+    return buildMemoryImageVariantUrl(memoryPhotoBaseUrl, "original", memoryImageVersionSeed);
+  }, [memoryImageVersionSeed, memoryPhotoBaseUrl]);
 
   useEffect(() => {
     if (!selectedAudio) {
@@ -2172,7 +2256,7 @@ export default function MemoryDetailPage(props: Props) {
         onClose={closeQuotaModal}
       />
 
-      {isImageModalOpen && memoryPhotoSrc ? (
+      {isImageModalOpen && memoryPhotoOriginalSrc ? (
         <div
           role="dialog"
           aria-modal="true"
@@ -2233,13 +2317,15 @@ export default function MemoryDetailPage(props: Props) {
               }}
             >
               <img
-                src={memoryPhotoSrc}
+                src={memoryPhotoOriginalSrc}
                 alt={memory?.title || `Memória ${String(memory?.id ?? "")}`}
                 style={{
                   display: "block",
-                  width: "100%",
+                  width: "auto",
                   height: "auto",
+                  maxWidth: "100%",
                   maxHeight: "calc(100vh - 140px)",
+                  margin: "0 auto",
                   objectFit: "contain",
                   background: "rgba(255,255,255,0.02)",
                 }}
@@ -2372,11 +2458,12 @@ export default function MemoryDetailPage(props: Props) {
                       style={{
                         width: "100%",
                         maxWidth: isMobileLayout ? "100%" : 286,
-                        minHeight: isMobileLayout ? 260 : 348,
-                        maxHeight: isMobileLayout ? 300 : 404,
+                        aspectRatio: "4 / 5",
+                        height: "auto",
+                        minHeight: 0,
                         border: "none",
                         borderRadius: 20,
-                        background: t.surface,
+                        background: "#f3f6fa",
                         padding: 0,
                         overflow: "hidden",
                         position: "relative",
@@ -2401,10 +2488,9 @@ export default function MemoryDetailPage(props: Props) {
                             display: "block",
                             width: "100%",
                             height: "100%",
-                            minHeight: isMobileLayout ? 260 : 348,
-                            maxHeight: isMobileLayout ? 300 : 404,
-                            objectFit: "contain",
-                            background: t.surface,
+                            objectFit: "cover",
+                            objectPosition: "center center",
+                            background: "transparent",
                             transform: heroImageHover ? "scale(1.02)" : "scale(1)",
                             transition: "transform 180ms ease",
                           }}
@@ -2758,96 +2844,24 @@ export default function MemoryDetailPage(props: Props) {
                             const file = e.target.files?.[0];
                             if (!file) return;
 
-                            try {
-                              const img = new Image();
-                              const reader = new FileReader();
+                            const mime = String(file.type || "").toLowerCase();
+                            const isValidImage = ["image/png", "image/jpeg", "image/webp"].includes(mime);
 
-                              reader.onload = () => {
-                                img.src = reader.result as string;
-                              };
-
-                              img.onload = () => {
-                                const targetW = 1200;
-                                const targetH = 900;
-
-                                const canvas = document.createElement("canvas");
-                                const ctx = canvas.getContext("2d");
-                                if (!ctx) {
-                                  setErrorEdit("Não foi possível preparar a foto.");
-                                  return;
-                                }
-
-                                canvas.width = targetW;
-                                canvas.height = targetH;
-
-                                ctx.fillStyle = "#f6f7fb";
-                                ctx.fillRect(0, 0, targetW, targetH);
-
-                                const imgRatio = img.width / img.height;
-                                const mime = String(file.type || "").toLowerCase();
-                                const fileName = String(file.name || "").toLowerCase();
-
-                                const looksLikeLogo =
-                                  mime.includes("png") ||
-                                  fileName.endsWith(".png") ||
-                                  imgRatio < 0.9 ||
-                                  imgRatio > 1.8;
-
-                                if (looksLikeLogo) {
-                                  const ratio = Math.min(targetW / img.width, targetH / img.height) * 0.9;
-                                  const newW = img.width * ratio;
-                                  const newH = img.height * ratio;
-                                  const x = (targetW - newW) / 2;
-                                  const y = (targetH - newH) / 2;
-
-                                  ctx.drawImage(img, x, y, newW, newH);
-                                } else {
-                                  const ratio = Math.max(targetW / img.width, targetH / img.height);
-                                  const drawW = img.width * ratio;
-                                  const drawH = img.height * ratio;
-                                  const x = (targetW - drawW) / 2;
-                                  const y = (targetH - drawH) / 2;
-
-                                  ctx.drawImage(img, x, y, drawW, drawH);
-                                }
-
-                                canvas.toBlob(
-                                  (blob) => {
-                                    if (!blob) {
-                                      setErrorEdit("Não foi possível gerar a foto tratada.");
-                                      return;
-                                    }
-
-                                    const newFile = new File([blob], "memory.jpg", {
-                                      type: "image/jpeg",
-                                    });
-
-                                    setEditPhotoFile(newFile);
-
-                                    if (editPhotoPreviewUrl?.startsWith("blob:")) {
-                                      URL.revokeObjectURL(editPhotoPreviewUrl);
-                                    }
-
-                                    setEditPhotoPreviewUrl(URL.createObjectURL(newFile));
-                                  },
-                                  "image/jpeg",
-                                  0.9
-                                );
-                              };
-
-                              img.onerror = () => {
-                                setErrorEdit("Arquivo de imagem inválido ou corrompido.");
-                              };
-
-                              reader.onerror = () => {
-                                setErrorEdit("Não foi possível ler o arquivo da imagem.");
-                              };
-
-                              reader.readAsDataURL(file);
-                            } catch (err) {
-                              console.error("Erro ao processar imagem", err);
-                              setErrorEdit("Erro ao processar imagem.");
+                            if (!isValidImage) {
+                              setErrorEdit("Formato inválido. Envie PNG, JPG ou WEBP.");
+                              e.currentTarget.value = "";
+                              return;
                             }
+
+                            setErrorEdit(null);
+                            setSuccessEdit(null);
+                            setEditPhotoFile(file);
+
+                            if (editPhotoPreviewUrl?.startsWith("blob:")) {
+                              URL.revokeObjectURL(editPhotoPreviewUrl);
+                            }
+
+                            setEditPhotoPreviewUrl(URL.createObjectURL(file));
                           }}
                         />
 

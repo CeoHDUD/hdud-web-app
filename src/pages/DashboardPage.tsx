@@ -2,18 +2,8 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import LivingEcosystem, { type LivingStory } from "../components/LivingEcosystem";
 import HdudFeedCard from "../components/feed/HdudFeedCard";
-
-function getAnyToken(): string | null {
-  return (
-    localStorage.getItem("HDUD_TOKEN") ||
-    localStorage.getItem("hdud_access_token") ||
-    localStorage.getItem("access_token") ||
-    localStorage.getItem("token") ||
-    null
-  );
-}
+import { useAuth } from "../context/AuthContext";
 
 function sanitizeApiBase(value?: string | null): string {
   const raw = String(value || "").trim();
@@ -105,76 +95,37 @@ function firstHumanFragment(content: string): string {
       .map((x) => x.trim())
       .filter(Boolean)[0] || "";
   const sentence = line.split(/(?<=[\.\!\?…])\s+/)[0] || line;
-  return clampText(sentence, 160);
+  return clampText(sentence, 180);
 }
 
 function safeDateMs(value: any): number | null {
   if (!value) return null;
   const d1 = new Date(value);
-  if (!isNaN(d1.getTime())) return d1.getTime();
+  if (!Number.isNaN(d1.getTime())) return d1.getTime();
   const d2 = new Date(String(value).replace(" ", "T"));
-  if (!isNaN(d2.getTime())) return d2.getTime();
+  if (!Number.isNaN(d2.getTime())) return d2.getTime();
   return null;
 }
 
-function formatRelative(iso?: string | null): string {
-  const ms = safeDateMs(iso);
-  if (!ms) return "—";
-  const diff = Date.now() - ms;
-  const sec = Math.max(1, Math.floor(diff / 1000));
-  if (sec < 60) return `há ${sec}s`;
-  const min = Math.floor(sec / 60);
-  if (min < 60) return `há ${min}min`;
-  const h = Math.floor(min / 60);
-  if (h < 24) return `há ${h}h`;
-  const d = Math.floor(h / 24);
-  if (d < 30) return `há ${d}d`;
-  const mo = Math.floor(d / 30);
-  return `há ${mo}m`;
-}
-
-function useViewportHeight() {
-  const [vh, setVh] = useState<number>(() => {
-    if (typeof window === "undefined") return 900;
-    return window.innerHeight || 900;
+function useIsWide(minWidth = 1100) {
+  const [wide, setWide] = useState(() => {
+    if (typeof window === "undefined") return true;
+    return window.matchMedia(`(min-width: ${minWidth}px)`).matches;
   });
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    const mq = window.matchMedia(`(min-width: ${minWidth}px)`);
+    const onChange = () => setWide(mq.matches);
+    onChange();
+    if ((mq as any).addEventListener) (mq as any).addEventListener("change", onChange);
+    else (mq as any).addListener(onChange);
+    return () => {
+      if ((mq as any).removeEventListener) (mq as any).removeEventListener("change", onChange);
+      else (mq as any).removeListener(onChange);
+    };
+  }, [minWidth]);
 
-    const onResize = () => setVh(window.innerHeight || 900);
-    onResize();
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
-
-  return vh;
-}
-
-const HDUD_DASHBOARD_CHAPTER_DRAFT_KEY = "hdud_dashboard_chapter_draft";
-
-type DashboardDraftMemory = {
-  memory_id: number;
-  title: string;
-  preview: string;
-  atIso: string | null;
-  chapter_id: number | null;
-};
-
-type DashboardChapterDraft = {
-  source: "dashboard";
-  created_at: string;
-  title: string;
-  description: string;
-  body: string;
-  memoryIds: number[];
-  memories: DashboardDraftMemory[];
-};
-
-function persistDashboardDraft(draft: DashboardChapterDraft) {
-  try {
-    sessionStorage.setItem(HDUD_DASHBOARD_CHAPTER_DRAFT_KEY, JSON.stringify(draft));
-  } catch {}
+  return wide;
 }
 
 type MeProfile = {
@@ -251,107 +202,62 @@ type FeedResponse = {
   meta?: any;
 };
 
+type OrganicItem = {
+  id: string;
+  kind: "memory" | "chapter";
+  title: string;
+  fragment: string;
+  atIso: string | null;
+  actor: string;
+  href: string;
+  emphasis: "featured" | "normal";
+};
+
 function normalizeDashboardFeedItems(payload: FeedResponse | null | undefined): FeedItem[] {
   if (Array.isArray(payload?.items)) return payload.items;
   if (Array.isArray(payload?.legacy?.items)) return payload.legacy.items;
   return [];
 }
 
-type SuggestionMemoryCandidate = {
-  memory_id: number;
-  title: string;
-  preview: string;
-  atIso: string | null;
-  chapter_id: number | null;
-};
-
-type ChapterSuggestionPreview = {
-  title: string;
-  description: string;
-  body: string;
-  memoryIds: number[];
-  memoryCount: number;
-};
-
-function normalizeTitleForSuggestion(title: string): string {
-  const t = String(title || "").trim();
-  return t || "Memória sem título";
+function feedItemKey(item: FeedItem): string {
+  return `${item.type}-${item.source_id}`;
 }
 
-function buildChapterSuggestionFromMemories(
-  memories: SuggestionMemoryCandidate[]
-): ChapterSuggestionPreview | null {
-  if (!memories.length) return null;
+function uniqueFeedItems(items: FeedItem[]): FeedItem[] {
+  const seen = new Set<string>();
+  const out: FeedItem[] = [];
 
-  const ordered = [...memories].sort((a, b) => {
-    const am = safeDateMs(a.atIso) ?? 0;
-    const bm = safeDateMs(b.atIso) ?? 0;
-    return am - bm;
-  });
+  for (const item of items) {
+    const key = feedItemKey(item);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+  }
 
-  const first = ordered[0];
-  const last = ordered[ordered.length - 1];
-
-  const title =
-    ordered.length === 1
-      ? `Capítulo: ${normalizeTitleForSuggestion(first.title)}`
-      : ordered.length === 2
-        ? `Capítulo: ${normalizeTitleForSuggestion(first.title)} e ${normalizeTitleForSuggestion(last.title)}`
-        : `Capítulo: ${normalizeTitleForSuggestion(first.title)} e outros marcos`;
-
-  const description =
-    ordered.length === 1
-      ? "Capítulo sugerido a partir de 1 memória selecionada."
-      : `Capítulo sugerido a partir de ${ordered.length} memórias selecionadas.`;
-
-  const intro =
-    ordered.length === 1
-      ? "Este capítulo nasce de uma memória central que merece ganhar contexto, profundidade e permanência narrativa."
-      : "Este capítulo nasce da reunião de memórias que, juntas, formam um mesmo arco narrativo e revelam uma passagem importante da trajetória do autor.";
-
-  const moments = ordered
-    .slice(0, 6)
-    .map((m, idx) => {
-      const fragment = clampText(m.preview || "Registro sem prévia disponível.", 180);
-      return `${idx + 1}. ${normalizeTitleForSuggestion(m.title)}\n${fragment}`;
-    })
-    .join("\n\n");
-
-  const closing =
-    ordered.length >= 3
-      ? "Ao serem lidas em sequência, essas memórias deixam de ser registros isolados e passam a compor um capítulo com unidade, direção e sentido."
-      : "Mesmo em número reduzido, essas memórias já sustentam um capítulo com começo emocional e potencial claro de expansão.";
-
-  const body = [intro, moments, closing].filter(Boolean).join("\n\n");
-
-  return {
-    title,
-    description,
-    body,
-    memoryIds: ordered.map((m) => m.memory_id),
-    memoryCount: ordered.length,
-  };
+  return out;
 }
 
-function useIsWide(minWidth = 1100) {
-  const [wide, setWide] = useState(() => {
-    if (typeof window === "undefined") return true;
-    return window.matchMedia(`(min-width: ${minWidth}px)`).matches;
+function mergeExistingFeedWithFresh(current: FeedItem[], fresh: FeedItem[]): FeedItem[] {
+  const freshByKey = new Map(fresh.map((item) => [feedItemKey(item), item]));
+  return current.map((item) => freshByKey.get(feedItemKey(item)) || item);
+}
+
+function getFeedActivityMs(item: FeedItem): number {
+  return (
+    safeDateMs(item?.meta?.activity_at) ??
+    safeDateMs(item?.meta?.published_at) ??
+    safeDateMs(item?.date) ??
+    0
+  );
+}
+
+function sortFeedItemsByActivity(items: FeedItem[]): FeedItem[] {
+  return [...items].sort((a, b) => {
+    const bm = getFeedActivityMs(b);
+    const am = getFeedActivityMs(a);
+    if (bm !== am) return bm - am;
+    return feedItemKey(b).localeCompare(feedItemKey(a));
   });
-
-  useEffect(() => {
-    const mq = window.matchMedia(`(min-width: ${minWidth}px)`);
-    const onChange = () => setWide(mq.matches);
-    onChange();
-    if ((mq as any).addEventListener) (mq as any).addEventListener("change", onChange);
-    else (mq as any).addListener(onChange);
-    return () => {
-      if ((mq as any).removeEventListener) (mq as any).removeEventListener("change", onChange);
-      else (mq as any).removeListener(onChange);
-    };
-  }, [minWidth]);
-
-  return wide;
 }
 
 function isStrictlyPublished(item: FeedItem): boolean {
@@ -425,9 +331,10 @@ function buildFeedBadges(item: FeedItem, meAuthorId?: number | null): string[] {
 }
 
 export default function DashboardPage() {
+  const { token } = useAuth();
+
   const navigate = useNavigate();
   const isWide = useIsWide(1100);
-  const viewportHeight = useViewportHeight();
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -438,11 +345,32 @@ export default function DashboardPage() {
   const [feed, setFeed] = useState<FeedItem[]>([]);
   const [feedMode, setFeedMode] = useState<"top" | "recent">("top");
 
-  const [suggestionSelectedIds, setSuggestionSelectedIds] = useState<number[]>([]);
-  const [suggestionNotice, setSuggestionNotice] = useState<string | null>(null);
-  const [creatingSuggestedChapter, setCreatingSuggestedChapter] = useState(false);
+  const [pendingFeed, setPendingFeed] = useState<FeedItem[]>([]);
+  const [liveFeedChecking, setLiveFeedChecking] = useState(false);
 
   const seqRef = useRef(0);
+  const liveSeqRef = useRef(0);
+  const livePollingRef = useRef<ReturnType<typeof window.setInterval> | null>(null);
+  const feedRef = useRef<FeedItem[]>([]);
+  const pendingFeedRef = useRef<FeedItem[]>([]);
+  const meAuthorIdRef = useRef<number | null>(null);
+  const tokenRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    feedRef.current = feed;
+  }, [feed]);
+
+  useEffect(() => {
+    pendingFeedRef.current = pendingFeed;
+  }, [pendingFeed]);
+
+  useEffect(() => {
+    meAuthorIdRef.current = me?.author_id ?? null;
+  }, [me?.author_id]);
+
+  useEffect(() => {
+    tokenRef.current = token ?? null;
+  }, [token]);
 
   function openChapter(rawId: any) {
     const id = Number(rawId);
@@ -450,10 +378,12 @@ export default function DashboardPage() {
       navigate("/chapters");
       return;
     }
+
     try {
       sessionStorage.setItem("hdud_open_chapter_id", String(id));
     } catch {}
-    navigate("/chapters");
+
+    navigate(`/chapters/${id}`);
   }
 
   function openMemory(rawId: any) {
@@ -462,6 +392,7 @@ export default function DashboardPage() {
       navigate("/memories");
       return;
     }
+
     navigate(`/memories/${id}`);
   }
 
@@ -469,24 +400,18 @@ export default function DashboardPage() {
     try {
       sessionStorage.setItem("hdud_memories_intent", intent);
     } catch {}
-    navigate("/memories");
-  }
 
-  function goChapters() {
-    try {
-      sessionStorage.setItem("hdud_chapters_intent", "article");
-    } catch {}
-    navigate("/chapters");
+    navigate("/memories");
   }
 
   async function load(mode: "initial" | "refresh" = "initial") {
     const seq = ++seqRef.current;
 
-    const token = getAnyToken();
     if (!token) {
       setMe(null);
       setAllPublishedFeed([]);
       setFeed([]);
+      setPendingFeed([]);
       setLoading(false);
       setRefreshing(false);
       setError("Não autenticado. Faça login novamente.");
@@ -541,14 +466,19 @@ export default function DashboardPage() {
       if (feedSet.status === "fulfilled") {
         const feedRes = feedSet.value;
         const normalizedItems = normalizeDashboardFeedItems(feedRes);
-        const publishedOnly = normalizedItems.filter(isStrictlyPublished);
+        const publishedOnly = uniqueFeedItems(normalizedItems.filter(isStrictlyPublished));
         const socialOnly = publishedOnly.filter((item) => !isSelfFeedItem(item, nextMe?.author_id ?? null));
 
         setAllPublishedFeed(publishedOnly);
-        setFeed(socialOnly);
+        setFeed(sortFeedItemsByActivity(socialOnly));
+
+        const socialKeys = new Set(socialOnly.map(feedItemKey));
+        setPendingFeed((prev) => prev.filter((item) => !socialKeys.has(feedItemKey(item))));
       } else {
         setAllPublishedFeed([]);
         setFeed([]);
+        setPendingFeed([]);
+
         if (nextMe) {
           setError(feedSet.reason?.message || "Falha ao carregar o feed.");
         } else {
@@ -561,16 +491,20 @@ export default function DashboardPage() {
       }
     } catch (e: any) {
       if (seq !== seqRef.current) return;
+
       const msg =
         e?.name === "AbortError"
           ? "Timeout ao carregar seu universo. Tente novamente."
           : e?.message || "Falha ao carregar seu universo.";
+
       setError(msg);
       setMe(null);
       setAllPublishedFeed([]);
       setFeed([]);
+      setPendingFeed([]);
     } finally {
       clearTimeout(to);
+
       if (seq === seqRef.current) {
         setLoading(false);
         setRefreshing(false);
@@ -578,175 +512,151 @@ export default function DashboardPage() {
     }
   }
 
+  async function checkLiveFeedSilently() {
+    const currentToken = tokenRef.current;
+    if (!currentToken) return;
+    if (document.visibilityState === "hidden") return;
+    if (liveFeedChecking) return;
+
+    const seq = ++liveSeqRef.current;
+    const ctrl = new AbortController();
+    const to = setTimeout(() => ctrl.abort(), 9_000);
+
+    setLiveFeedChecking(true);
+
+    try {
+      const headers = { Authorization: `Bearer ${currentToken}` };
+
+      const res = await fetch(buildApiUrl("/feed?limit=24"), {
+        headers,
+        signal: ctrl.signal,
+        cache: "no-store",
+      });
+
+      if (!res.ok) return;
+
+      const payload = (await res.json()) as FeedResponse;
+      if (seq !== liveSeqRef.current) return;
+
+      const normalizedItems = normalizeDashboardFeedItems(payload);
+      const publishedOnly = uniqueFeedItems(normalizedItems.filter(isStrictlyPublished));
+      const socialOnly = publishedOnly.filter((item) => !isSelfFeedItem(item, meAuthorIdRef.current));
+
+      const currentFeed = feedRef.current;
+      const currentPending = pendingFeedRef.current;
+
+      const currentKeys = new Set(currentFeed.map(feedItemKey));
+      const pendingKeys = new Set(currentPending.map(feedItemKey));
+
+      const freshNewItems = socialOnly.filter((item) => {
+        const key = feedItemKey(item);
+        return !currentKeys.has(key) && !pendingKeys.has(key);
+      });
+
+      setAllPublishedFeed(publishedOnly);
+      setFeed((prev) => sortFeedItemsByActivity(mergeExistingFeedWithFresh(prev, socialOnly)));
+
+      if (freshNewItems.length) {
+        setPendingFeed((prev) => sortFeedItemsByActivity(uniqueFeedItems([...freshNewItems, ...prev])));
+      }
+    } catch {
+      // Polling silencioso por desenho: não quebra UI e não exibe erro ao usuário.
+    } finally {
+      clearTimeout(to);
+
+      if (seq === liveSeqRef.current) {
+        setLiveFeedChecking(false);
+      }
+    }
+  }
+
+  function injectPendingFeed() {
+    const incoming = pendingFeedRef.current;
+    if (!incoming.length) return;
+
+    const scrollY = typeof window !== "undefined" ? window.scrollY : 0;
+
+    setFeed((prev) => {
+      const prevKeys = new Set(prev.map(feedItemKey));
+      const cleanIncoming = incoming.filter((item) => !prevKeys.has(feedItemKey(item)));
+      return sortFeedItemsByActivity(uniqueFeedItems([...cleanIncoming, ...prev]));
+    });
+
+    setPendingFeed([]);
+
+    requestAnimationFrame(() => {
+      try {
+        window.scrollTo({ top: scrollY });
+      } catch {}
+    });
+  }
+
   useEffect(() => {
     void load("initial");
-  }, []);
+  }, [token]);
+
+  useEffect(() => {
+    const onFeedRefresh = () => {
+      setPendingFeed([]);
+      void load("refresh");
+    };
+
+    window.addEventListener("hdud:feed-refresh", onFeedRefresh);
+    window.addEventListener("storage", onFeedRefresh);
+
+    return () => {
+      window.removeEventListener("hdud:feed-refresh", onFeedRefresh);
+      window.removeEventListener("storage", onFeedRefresh);
+    };
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) return;
+
+    if (livePollingRef.current) {
+      window.clearInterval(livePollingRef.current);
+      livePollingRef.current = null;
+    }
+
+    livePollingRef.current = window.setInterval(() => {
+      void checkLiveFeedSilently();
+    }, 12_000);
+
+    return () => {
+      if (livePollingRef.current) {
+        window.clearInterval(livePollingRef.current);
+        livePollingRef.current = null;
+      }
+    };
+  }, [token]);
 
   const displayName = useMemo(() => {
     const n = (me?.name_public ?? "").trim();
     return n || "Autor";
   }, [me?.name_public]);
 
-  const ownPublishedMemories = useMemo(() => {
-    return allPublishedFeed.filter((x) => x.type === "memory" && isSelfFeedItem(x, me?.author_id ?? null));
-  }, [allPublishedFeed, me?.author_id]);
-
-  const ownPublishedChapters = useMemo(() => {
-    return allPublishedFeed.filter((x) => x.type === "chapter" && isSelfFeedItem(x, me?.author_id ?? null));
-  }, [allPublishedFeed, me?.author_id]);
-
-  const memoriesTop5 = useMemo(() => ownPublishedMemories.slice(0, 5), [ownPublishedMemories]);
-  const chaptersTop5 = useMemo(() => ownPublishedChapters.slice(0, 5), [ownPublishedChapters]);
-
-  const suggestionCandidates = useMemo<SuggestionMemoryCandidate[]>(() => {
-    const memories = ownPublishedMemories
-      .map((x) => {
-        const memoryId = Number(x?.meta?.memory_id ?? x.source_id);
-        if (!Number.isFinite(memoryId) || memoryId <= 0) return null;
-
-        return {
-          memory_id: memoryId,
-          title: String(x.title || "").trim() || "Memória sem título",
-          preview: firstHumanFragment(x?.meta?.preview || "") || "Registro sem prévia disponível.",
-          atIso: x?.meta?.activity_at || x.date || null,
-          chapter_id:
-            x?.meta?.chapter_id != null && Number.isFinite(Number(x.meta.chapter_id))
-              ? Number(x.meta.chapter_id)
-              : null,
-        } as SuggestionMemoryCandidate;
-      })
-      .filter(Boolean) as SuggestionMemoryCandidate[];
-
-    const sortDesc = (a: SuggestionMemoryCandidate, b: SuggestionMemoryCandidate) => {
-      const am = safeDateMs(a.atIso) ?? 0;
-      const bm = safeDateMs(b.atIso) ?? 0;
-      return bm - am;
-    };
-
-    const unlinked = memories.filter((m) => !m.chapter_id).sort(sortDesc);
-    const linked = memories.filter((m) => !!m.chapter_id).sort(sortDesc);
-
-    return [...unlinked, ...linked];
-  }, [ownPublishedMemories]);
-
-  useEffect(() => {
-    const availableIds = new Set(suggestionCandidates.map((x) => x.memory_id));
-
-    setSuggestionSelectedIds((prev) => {
-      const kept = prev.filter((id) => availableIds.has(id));
-      if (kept.length >= 2) return kept;
-
-      const preferred = suggestionCandidates.filter((x) => !x.chapter_id).slice(0, 3);
-      const fallback = suggestionCandidates.slice(0, 3);
-      const initial = (preferred.length >= 2 ? preferred : fallback).map((x) => x.memory_id);
-
-      return initial;
-    });
-  }, [suggestionCandidates]);
-
-  const selectedSuggestionMemories = useMemo(() => {
-    const selected = new Set(suggestionSelectedIds);
-    return suggestionCandidates.filter((x) => selected.has(x.memory_id));
-  }, [suggestionCandidates, suggestionSelectedIds]);
-
-  const selectedSuggestionLinkedCount = useMemo(() => {
-    return selectedSuggestionMemories.filter((x) => !!x.chapter_id).length;
-  }, [selectedSuggestionMemories]);
-
-  const selectedSuggestionFreeCount = useMemo(() => {
-    return selectedSuggestionMemories.filter((x) => !x.chapter_id).length;
-  }, [selectedSuggestionMemories]);
-
-  const chapterSuggestion = useMemo(() => {
-    return buildChapterSuggestionFromMemories(selectedSuggestionMemories);
-  }, [selectedSuggestionMemories]);
-
-  const suggestionCanCreate = useMemo(() => {
-    if (!chapterSuggestion) return false;
-    if (chapterSuggestion.memoryCount < 2) return false;
-    return true;
-  }, [chapterSuggestion]);
-
-  function toggleSuggestionMemory(memoryId: number) {
-    setSuggestionNotice(null);
-    setSuggestionSelectedIds((prev) => {
-      if (prev.includes(memoryId)) return prev.filter((id) => id !== memoryId);
-      return [...prev, memoryId];
-    });
-  }
-
-  async function createSuggestedChapter() {
-    const token = getAnyToken();
-    if (!token) {
-      setSuggestionNotice("Sessão inválida. Faça login novamente.");
-      return;
-    }
-
-    if (!chapterSuggestion) {
-      setSuggestionNotice("Selecione memórias para gerar a sugestão.");
-      return;
-    }
-
-    if (chapterSuggestion.memoryCount < 2) {
-      setSuggestionNotice("Selecione pelo menos 2 memórias para formar um capítulo sugerido.");
-      return;
-    }
-
-    const selectedMemories = selectedSuggestionMemories;
-    if (!selectedMemories.length) {
-      setSuggestionNotice("Nenhuma memória selecionada.");
-      return;
-    }
-
-    setCreatingSuggestedChapter(true);
-    setSuggestionNotice(null);
-
-    try {
-      const draft: DashboardChapterDraft = {
-        source: "dashboard",
-        created_at: new Date().toISOString(),
-        title: chapterSuggestion.title,
-        description: chapterSuggestion.description,
-        body: chapterSuggestion.body,
-        memoryIds: selectedMemories.map((x) => x.memory_id),
-        memories: selectedMemories.map((x) => ({
-          memory_id: x.memory_id,
-          title: x.title,
-          preview: x.preview,
-          atIso: x.atIso,
-          chapter_id: x.chapter_id,
-        })),
-      };
-
-      persistDashboardDraft(draft);
-
-      try {
-        sessionStorage.setItem(
-          "hdud_chapters_notice",
-          "Prévia editorial enviada para o editor. Revise e salve apenas se gostar."
-        );
-      } catch {}
-
-      navigate("/chapters");
-    } catch (e: any) {
-      setSuggestionNotice(e?.message || "Falha ao preparar a prévia do capítulo.");
-    } finally {
-      setCreatingSuggestedChapter(false);
-    }
-  }
-
   const organicItemsRaw: OrganicItem[] = useMemo(() => {
     const real: OrganicItem[] = feed.slice(0, 24).map((it) => {
       const title = (it.title || "").trim() || "Sem título";
+
       const frag =
         firstHumanFragment(it?.meta?.preview || it?.meta?.description || "") ||
         (it.type === "chapter"
           ? "Capítulo publicado no ecossistema."
           : "Memória publicada no ecossistema.");
 
+      const chapterHrefId = Number(it?.meta?.chapter_id ?? it.source_id);
+      const memoryHrefId = Number(it?.meta?.memory_id ?? it.source_id);
+
       const href =
         it?.meta?.nav ||
-        (it.type === "chapter" ? "/chapters" : `/memories/${Number(it.source_id) || it.source_id}`);
+        (it.type === "chapter"
+          ? Number.isFinite(chapterHrefId) && chapterHrefId > 0
+            ? `/chapters/${chapterHrefId}`
+            : "/chapters"
+          : Number.isFinite(memoryHrefId) && memoryHrefId > 0
+            ? `/memories/${memoryHrefId}`
+            : `/memories/${Number(it.source_id) || it.source_id}`);
 
       const atIso = it?.meta?.activity_at || it?.meta?.published_at || it?.date || null;
 
@@ -755,8 +665,6 @@ export default function DashboardPage() {
         displayName ||
         "Autor";
 
-      const action = it.type === "chapter" ? "publicou capítulo" : "publicou memória";
-
       return {
         id: `${it.type}-${it.source_id}`,
         kind: it.type,
@@ -764,7 +672,6 @@ export default function DashboardPage() {
         fragment: frag,
         atIso,
         actor,
-        action,
         href,
         emphasis: "normal",
       };
@@ -772,51 +679,36 @@ export default function DashboardPage() {
 
     const featuredId = real[0]?.id || null;
 
-    const out = real.map((x) => {
-      if (featuredId && x.id === featuredId) return { ...x, emphasis: "featured" as const };
-      return x;
-    });
-
-    return out.slice(0, 18);
+    return real
+      .map((x) => {
+        if (featuredId && x.id === featuredId) return { ...x, emphasis: "featured" as const };
+        return x;
+      })
+      .slice(0, 18);
   }, [feed, displayName]);
 
   const organicItems: OrganicItem[] = useMemo(() => {
     const arr = [...organicItemsRaw];
 
     arr.sort((a, b) => {
+      const am = safeDateMs(a.atIso) ?? 0;
+      const bm = safeDateMs(b.atIso) ?? 0;
+
       if (feedMode === "recent") {
-        const am = safeDateMs(a.atIso) ?? 0;
-        const bm = safeDateMs(b.atIso) ?? 0;
-        return bm - am;
+        if (bm !== am) return bm - am;
+        return String(b.id).localeCompare(String(a.id));
       }
 
       const aFeat = a.emphasis === "featured" ? 1 : 0;
       const bFeat = b.emphasis === "featured" ? 1 : 0;
       if (bFeat !== aFeat) return bFeat - aFeat;
+      if (bm !== am) return bm - am;
 
-      const am = safeDateMs(a.atIso) ?? 0;
-      const bm = safeDateMs(b.atIso) ?? 0;
-      return bm - am;
+      return String(b.id).localeCompare(String(a.id));
     });
 
     return arr;
   }, [organicItemsRaw, feedMode]);
-
-  const ecosystemStories = useMemo<LivingStory[]>(() => {
-    return feed
-      .slice(0, 10)
-      .map((it) => ({
-        id: `${it.type}-${it.source_id}`,
-        authorName: String(it?.meta?.author_name || it?.authorName || it?.meta?.author || displayName || "Autor"),
-        title: String(it.title || "").trim() || "Sem título",
-        fragment:
-          firstHumanFragment(it?.meta?.preview || it?.meta?.description || "") ||
-          (it.type === "chapter"
-            ? "Capítulo publicado no ecossistema."
-            : "Memória publicada no ecossistema."),
-      }))
-      .filter((x) => !!x.title);
-  }, [feed, displayName]);
 
   const feedCards = useMemo(() => {
     return organicItems.map((it) => {
@@ -824,15 +716,12 @@ export default function DashboardPage() {
       const isOwner = raw ? isSelfFeedItem(raw, me?.author_id ?? null) : false;
       const isConnection = raw ? isConnectionFeedItem(raw) : false;
       const isFromNetwork = raw ? isNetworkFeedItem(raw, me?.author_id ?? null) : false;
-      const rawBadges = raw ? buildFeedBadges(raw, me?.author_id ?? null) : [];
-      const badges = rawBadges;
+      const badges = raw ? buildFeedBadges(raw, me?.author_id ?? null) : [];
       const imageUrl = raw ? buildCanonicalFeedImageUrl(raw.photoUrl ?? raw.meta?.photo_url ?? null) : null;
 
       const authorName = raw
         ? String(raw?.meta?.author_name || raw?.authorName || raw?.meta?.author || "").trim() || "Autor"
         : it.actor;
-
-      const footerLabel = authorName;
 
       const sourceId = raw
         ? Number(raw.type === "memory" ? raw?.meta?.memory_id ?? raw.source_id : raw?.meta?.chapter_id ?? raw.source_id)
@@ -851,7 +740,7 @@ export default function DashboardPage() {
         isFromNetwork,
         badges,
         imageUrl,
-        footerLabel,
+        footerLabel: authorName,
         authorName,
         sourceType: raw?.type === "chapter" ? ("CHAPTER" as const) : ("MEMORY" as const),
         sourceId: Number.isFinite(sourceId) ? sourceId : 0,
@@ -867,7 +756,7 @@ export default function DashboardPage() {
 
   const styles = useMemo(() => {
     return `
-      .hdud-subtle-divider { height:1px; background: var(--hdud-dash-divider); }
+      .hdud-subtle-divider { height: 1px; background: var(--hdud-dash-divider); }
 
       .hdud-feed-card { transform: translateY(0); box-shadow: var(--hdud-shadow-1); }
       .hdud-feed-card:hover {
@@ -880,66 +769,88 @@ export default function DashboardPage() {
         box-shadow: var(--hdud-dash-active-shadow);
       }
 
-      .hdud-mini-card { box-shadow: var(--hdud-shadow-0); }
-      .hdud-mini-card:hover {
-        transform: translateY(-1px);
-        box-shadow: var(--hdud-dash-mini-hover-shadow);
-        border-color: var(--hdud-dash-hover-border);
-      }
-
-      .hdud-seg { display:inline-flex; border: 1px solid var(--hdud-border); background: var(--hdud-surface-2); border-radius: 999px; padding: 3px; }
-      .hdud-seg button { border: 0; background: transparent; border-radius: 999px; padding: 7px 10px; font-weight: 900; font-size: 12px; opacity: 0.82; cursor: pointer; }
-      .hdud-seg button[data-active="true"] { background: var(--hdud-card); opacity: 1; border: 1px solid var(--hdud-border); }
-
-      .hdud-suggestion-memory {
-        width: 100%;
+      .hdud-seg {
+        display: inline-flex;
         border: 1px solid var(--hdud-border);
-        background: var(--hdud-surface);
-        border-radius: 14px;
-        padding: 10px;
-        text-align: left;
-        transition: border-color 120ms ease, box-shadow 120ms ease, transform 120ms ease;
-      }
-      .hdud-suggestion-memory:hover {
-        border-color: var(--hdud-dash-hover-border);
-        box-shadow: var(--hdud-shadow-1);
-        transform: translateY(-1px);
-      }
-      .hdud-suggestion-memory[data-active="true"] {
-        border-color: var(--hdud-accent-border);
-        background: color-mix(in srgb, var(--hdud-surface) 86%, var(--hdud-accent-bg));
-      }
-
-      .hdud-right-rail-scroll {
-        overflow-y: auto;
-        overflow-x: hidden;
-        padding-right: 4px;
-      }
-
-      .hdud-right-rail-scroll::-webkit-scrollbar,
-      .hdud-suggestion-list-scroll::-webkit-scrollbar {
-        width: 10px;
-      }
-
-      .hdud-right-rail-scroll::-webkit-scrollbar-thumb,
-      .hdud-suggestion-list-scroll::-webkit-scrollbar-thumb {
-        background: color-mix(in srgb, var(--hdud-border) 84%, transparent);
+        background: var(--hdud-surface-2);
         border-radius: 999px;
+        padding: 3px;
       }
 
-      .hdud-right-rail-scroll::-webkit-scrollbar-track,
-      .hdud-suggestion-list-scroll::-webkit-scrollbar-track {
+      .hdud-seg button {
+        border: 0;
         background: transparent;
+        border-radius: 999px;
+        padding: 6px 9px;
+        font-weight: 900;
+        font-size: 11px;
+        opacity: 0.82;
+        cursor: pointer;
+      }
+
+      .hdud-seg button[data-active="true"] {
+        background: var(--hdud-card);
+        opacity: 1;
+        border: 1px solid var(--hdud-border);
+      }
+
+      .hdud-live-new-posts {
+        position: sticky;
+        top: 8px;
+        z-index: 30;
+        display: flex;
+        justify-content: center;
+        margin: 12px 0 2px;
+        pointer-events: none;
+      }
+
+      .hdud-live-new-posts button {
+        pointer-events: auto;
+        border-radius: 999px;
+        padding: 8px 14px;
+        font-weight: 950;
+        box-shadow: var(--hdud-shadow-0);
+        border: 1px solid var(--hdud-accent-border);
+        animation: hdud-live-pulse 1.8s ease-in-out infinite;
+      }
+
+      @keyframes hdud-live-pulse {
+        0% { transform: translateY(0); }
+        50% { transform: translateY(-1px); }
+        100% { transform: translateY(0); }
+      }
+
+      .hdud-feed-card .hdud-feed-image-wrapper {
+        width: 100% !important;
+        max-width: 100% !important;
+        margin-left: auto !important;
+        margin-right: auto !important;
+        aspect-ratio: 4 / 5 !important;
+        max-height: 520px !important;
+        padding: 14px !important;
+        background: linear-gradient(180deg, #f8f9fb 0%, #f3f5f7 100%) !important;
+        overflow: hidden !important;
+        box-sizing: border-box !important;
+      }
+
+      .hdud-feed-card .hdud-feed-image-wrapper img[src*="/cdn/memories/"],
+      .hdud-feed-card .hdud-feed-image-wrapper img[src*="/cdn/memory-media/"] {
+        width: 100% !important;
+        height: 100% !important;
+        object-fit: contain !important;
+        object-position: center center !important;
+        background: linear-gradient(180deg, #f8f9fb 0%, #f3f5f7 100%) !important;
+        display: block !important;
       }
     `;
   }, []);
 
   const LoadingView = (
     <div className="hdud-page hdud-page-dashboard" style={{ height: "auto" }}>
-      <div className="hdud-container hdud-container-dashboard" style={{ maxWidth: 1200, margin: "0 auto", padding: 24 }}>
+      <div className="hdud-container hdud-container-dashboard" style={{ maxWidth: 748, margin: "0 auto", padding: 24 }}>
         <div className="hdud-card" style={{ padding: 18 }}>
           <div className="hdud-pagehead">
-            <div style={{ minWidth: 0 }}>
+            <div style={{ minWidth: 0, maxWidth: 640, width: "100%" }}>
               <h1 className="hdud-pagehead-title">Carregando seu universo…</h1>
               <p className="hdud-pagehead-subtitle" style={{ marginTop: 8 }}>
                 Só um instante.
@@ -963,57 +874,25 @@ export default function DashboardPage() {
 
   const containerStyle: React.CSSProperties = {
     width: "100%",
-    maxWidth: 1460,
+    maxWidth: 748,
     margin: "0 auto",
-    padding: isWide ? "12px 12px 28px" : "10px 12px 18px",
+    padding: isWide ? "8px 0 24px" : "10px 12px 18px",
+    boxSizing: "border-box",
   };
 
-  const stageGridStyle: React.CSSProperties = isWide
-    ? {
-        display: "grid",
-        gridTemplateColumns: "minmax(0, 1fr) 332px",
-        gap: 14,
-        alignItems: "start",
-      }
-    : {
-        display: "grid",
-        gridTemplateColumns: "1fr",
-        gap: 12,
-        alignItems: "start",
-      };
-
-  const rightRailTopOffset = 12;
-  const rightRailBottomGap = 12;
-  const rightRailHeight = Math.max(360, viewportHeight - rightRailTopOffset - rightRailBottomGap);
-
-  const rightStageStyle: React.CSSProperties = isWide
-    ? {
-        position: "sticky",
-        top: rightRailTopOffset,
-        alignSelf: "start",
-      }
-    : { position: "static" };
-
-  const rightRailInnerStyle: React.CSSProperties = isWide
-    ? {
-        display: "grid",
-        gap: 12,
-        height: rightRailHeight,
-        overflowY: "auto",
-        overflowX: "hidden",
-        paddingRight: 4,
-      }
-    : {
-        display: "grid",
-        gap: 12,
-      };
-
-  const suggestionListMaxHeight = isWide ? Math.max(220, rightRailHeight - 410) : 320;
+  const stageGridStyle: React.CSSProperties = {
+    display: "grid",
+    gridTemplateColumns: "minmax(0, 1fr)",
+    gap: 12,
+    alignItems: "start",
+    justifyContent: "center",
+    width: "100%",
+  };
 
   const pill: React.CSSProperties = {
     borderRadius: 999,
-    padding: "7px 10px",
-    fontSize: 12,
+    padding: "6px 9px",
+    fontSize: 11,
     fontWeight: 850,
     opacity: 0.92,
     userSelect: "none",
@@ -1026,48 +905,38 @@ export default function DashboardPage() {
 
   const feedGridStyle: React.CSSProperties = {
     display: "grid",
-    gridTemplateColumns: "minmax(0, 1fr)",
-    gap: isWide ? 14 : 12,
-    marginTop: isWide ? 14 : 12,
+    gridTemplateColumns: "1fr",
+    gap: 10,
+    margin: "10px auto 0",
     width: "100%",
-  };
-
-  const feedWideSpanStyle: React.CSSProperties = { width: "100%", minWidth: 0 };
-  const feedMediumSpanStyle: React.CSSProperties = { width: "100%", minWidth: 0 };
-
-  const miniCard: React.CSSProperties = {
-    border: "1px solid var(--hdud-border)",
-    background: "var(--hdud-card)",
-    borderRadius: 16,
-    padding: 12,
-    transition: "transform 140ms ease, box-shadow 140ms ease, border-color 140ms ease",
-    boxShadow: "var(--hdud-shadow-0)",
+    maxWidth: 680,
   };
 
   const errorCard: React.CSSProperties = {
     border: "1px solid var(--hdud-warn-border)",
     background: "color-mix(in srgb, var(--hdud-card) 90%, var(--hdud-warn-bg))",
-    borderRadius: 18,
-    boxShadow: "var(--hdud-shadow-1)",
-    marginTop: 12,
-    padding: 16,
+    borderRadius: 16,
+    boxShadow: "var(--hdud-shadow-0)",
+    marginTop: 10,
+    padding: 14,
   };
 
   const feedSectionInnerStyle: React.CSSProperties = {
     width: "100%",
-    maxWidth: "none",
-    margin: 0,
+    maxWidth: 680,
+    margin: "0 auto",
+    boxSizing: "border-box",
   };
 
   return loading ? (
     LoadingView
   ) : (
-    <div className="hdud-page hdud-page-dashboard" style={pageStyle}>
+    <div className="hdud-page hdud-page-dashboard hdud-dashboard-vivo" data-hdud-dashboard="true" style={pageStyle}>
       <style>{styles}</style>
 
       <div className="hdud-container hdud-container-dashboard" style={containerStyle}>
         <div style={stageGridStyle}>
-          <div style={{ minWidth: 0 }}>
+          <main style={{ minWidth: 0 }}>
             {error ? (
               <div className="hdud-card" style={errorCard}>
                 <div style={{ fontWeight: 980, marginBottom: 6 }}>Falha ao carregar</div>
@@ -1080,29 +949,29 @@ export default function DashboardPage() {
               </div>
             ) : null}
 
-            <div
+            <section
               className="hdud-card"
               style={{
                 ...feedSectionInnerStyle,
                 border: "1px solid var(--hdud-border)",
                 background: "var(--hdud-card)",
-                borderRadius: 16,
-                boxShadow: "var(--hdud-shadow-1)",
-                marginTop: error ? 12 : 0,
-                padding: isWide ? 16 : 14,
+                borderRadius: 18,
+                boxShadow: "var(--hdud-shadow-0)",
+                marginTop: error ? 10 : 0,
+                padding: isWide ? 14 : 12,
               }}
             >
-              <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+              <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontWeight: 950, fontSize: 14, letterSpacing: 1.2, textTransform: "uppercase", opacity: 0.92 }}>
+                  <div style={{ fontWeight: 950, fontSize: 13, letterSpacing: 1.05, textTransform: "uppercase", opacity: 0.92 }}>
                     O mundo já está acontecendo aqui
                   </div>
-                  <div style={{ marginTop: 6, fontSize: 12, opacity: 0.78, fontWeight: 750 }}>
+                  <div style={{ marginTop: 4, fontSize: 12, opacity: 0.76, fontWeight: 750 }}>
                     Apenas memórias e capítulos publicados entram no ecossistema social do Dashboard.
                   </div>
                 </div>
 
-                <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
+                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
                   <div className="hdud-seg" aria-label="Ordenação do feed">
                     <button data-active={feedMode === "top"} onClick={() => setFeedMode("top")} title="Principais">
                       Principais
@@ -1118,27 +987,36 @@ export default function DashboardPage() {
                 </div>
               </div>
 
+              {pendingFeed.length > 0 ? (
+                <div className="hdud-live-new-posts">
+                  <button className="hdud-btn hdud-btn-primary" type="button" onClick={injectPendingFeed}>
+                    {pendingFeed.length === 1 ? "1 nova publicação" : `${pendingFeed.length} novas publicações`}
+                  </button>
+                </div>
+              ) : null}
+
               {feedCards.length ? (
                 <>
                   <div style={feedGridStyle}>
                     {feedCards.map((it) => {
                       const isFeatured = it.emphasis === "featured";
-                      const spanStyle = isFeatured ? feedWideSpanStyle : feedMediumSpanStyle;
 
                       const onOpen = () => {
-                        if (it.kind === "chapter" && it.href === "/chapters") {
-                          navigate("/chapters");
+                        if (it.kind === "chapter") {
+                          openChapter(it.sourceId);
                           return;
                         }
-                        if (it.kind === "memory" && it.href.startsWith("/memories/")) {
-                          navigate(it.href);
+
+                        if (it.kind === "memory") {
+                          openMemory(it.sourceId);
                           return;
                         }
+
                         navigate(it.href);
                       };
 
                       return (
-                        <div key={`org-${it.id}`} style={{ ...spanStyle }}>
+                        <div key={`org-${it.id}`} className="hdud-feed-card" style={{ width: "100%", maxWidth: 680, minWidth: 0 }}>
                           <HdudFeedCard
                             sourceType={it.sourceType}
                             sourceId={it.sourceId}
@@ -1166,34 +1044,32 @@ export default function DashboardPage() {
                     })}
                   </div>
 
-                  <div style={{ marginTop: 14 }} className="hdud-subtle-divider" />
+                  <div style={{ marginTop: 12 }} className="hdud-subtle-divider" />
 
-                  <div style={{ marginTop: 12, fontSize: 12, opacity: 0.78, fontWeight: 750, lineHeight: 1.35 }}>
+                  <div style={{ marginTop: 10, fontSize: 12, opacity: 0.76, fontWeight: 750, lineHeight: 1.32 }}>
                     Isto não é conteúdo simulado. É registro publicado e distribuído pela rede.
                   </div>
-
-                  {ecosystemStories.length ? (
-                    <div style={{ marginTop: 12, opacity: 0.92 }}>
-                      <LivingEcosystem stories={ecosystemStories} />
-                    </div>
-                  ) : null}
                 </>
               ) : (
                 <div
                   style={{
-                    marginTop: 14,
-                    padding: 18,
-                    borderRadius: 16,
+                    marginTop: 12,
+                    padding: isWide ? 14 : 16,
+                    borderRadius: 15,
                     border: "1px dashed var(--hdud-border)",
                     background: "var(--hdud-surface)",
                   }}
                 >
                   <div style={{ fontWeight: 950, fontSize: 14 }}>Ainda não há publicações visíveis no Dashboard social.</div>
-                  <div style={{ marginTop: 8, fontSize: 12, opacity: 0.78, fontWeight: 750 }}>
+                  <div style={{ marginTop: 6, fontSize: 12, opacity: 0.76, fontWeight: 750 }}>
                     Quando sua rede publicar, curtir, comentar ou compartilhar, o ecossistema começa a pulsar aqui.
                   </div>
-                  <div style={{ marginTop: 12, display: "flex", gap: 10, flexWrap: "wrap" }}>
-                    <button className="hdud-btn hdud-btn-primary" onClick={() => goMemories("text")}>
+                  <div style={{ marginTop: 10, display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <button
+                      className="hdud-btn hdud-btn-primary"
+                      onClick={() => goMemories("text")}
+                      style={{ padding: "8px 12px", borderRadius: 12, boxShadow: "var(--hdud-shadow-0)" }}
+                    >
                       Criar memória
                     </button>
                     <button
@@ -1202,326 +1078,17 @@ export default function DashboardPage() {
                       style={{
                         background: "var(--hdud-surface-2)",
                         border: "1px solid var(--hdud-border)",
+                        padding: "8px 12px",
+                        borderRadius: 12,
                       }}
                     >
-                      Atualizar
+                      {refreshing ? "Atualizando…" : "Atualizar"}
                     </button>
                   </div>
                 </div>
               )}
-            </div>
-          </div>
-
-          <aside style={rightStageStyle}>
-            <div style={rightRailInnerStyle} className={isWide ? "hdud-right-rail-scroll" : undefined}>
-              <div style={miniCard} className="hdud-mini-card">
-                <div style={{ fontWeight: 950, fontSize: 12, letterSpacing: 0.9, textTransform: "uppercase", opacity: 0.92 }}>
-                  Capítulo sugerido por IA
-                </div>
-                <div style={{ marginTop: 8, fontSize: 12, opacity: 0.78, fontWeight: 750 }}>
-                  Selecione memórias publicadas suas, visualize a sugestão e envie para o editor antes de salvar.
-                </div>
-
-                <div style={{ marginTop: 12 }} className="hdud-subtle-divider" />
-
-                <div style={{ marginTop: 12, display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  <div style={pill}>{selectedSuggestionMemories.length} memórias selecionadas</div>
-                  <div style={pill}>{selectedSuggestionLinkedCount} já vinculadas</div>
-                  <div style={pill}>{selectedSuggestionFreeCount} livres</div>
-                </div>
-
-                <div
-                  className="hdud-suggestion-list-scroll"
-                  style={{
-                    marginTop: 12,
-                    display: "grid",
-                    gap: 8,
-                    maxHeight: suggestionListMaxHeight,
-                    overflowY: "auto",
-                    overflowX: "hidden",
-                    paddingRight: 4,
-                  }}
-                >
-                  {suggestionCandidates.length ? (
-                    suggestionCandidates.map((m) => {
-                      const active = suggestionSelectedIds.includes(m.memory_id);
-                      const linked = !!m.chapter_id;
-
-                      return (
-                        <button
-                          key={`suggestion-memory-${m.memory_id}`}
-                          type="button"
-                          className="hdud-suggestion-memory"
-                          data-active={active ? "true" : "false"}
-                          onClick={() => toggleSuggestionMemory(m.memory_id)}
-                          title={linked ? "Memória já vinculada a outro capítulo, mas pode participar deste também" : "Selecionar memória"}
-                        >
-                          <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
-                            <div
-                              style={{
-                                width: 18,
-                                height: 18,
-                                borderRadius: 6,
-                                border: "1px solid var(--hdud-border)",
-                                background: active ? "var(--hdud-accent-bg)" : "var(--hdud-card)",
-                                display: "flex",
-                                alignItems: "center",
-                                justifyContent: "center",
-                                fontSize: 11,
-                                fontWeight: 900,
-                                flex: "0 0 auto",
-                                marginTop: 1,
-                              }}
-                            >
-                              {active ? "✓" : ""}
-                            </div>
-
-                            <div style={{ minWidth: 0, flex: 1 }}>
-                              <div style={{ fontWeight: 900, fontSize: 12, lineHeight: 1.25 }}>
-                                {clampText(m.title, 70)}
-                              </div>
-                              <div style={{ marginTop: 6, fontSize: 12, opacity: 0.78, fontWeight: 750, lineHeight: 1.35 }}>
-                                {clampText(m.preview, 110)}
-                              </div>
-                              <div style={{ marginTop: 6, display: "flex", gap: 8, flexWrap: "wrap" }}>
-                                <span style={{ fontSize: 11, opacity: 0.68, fontWeight: 800 }}>
-                                  {formatRelative(m.atIso)}
-                                </span>
-                                {linked ? (
-                                  <span style={{ fontSize: 11, opacity: 0.78, fontWeight: 900 }}>
-                                    já participa do capítulo #{m.chapter_id}
-                                  </span>
-                                ) : (
-                                  <span style={{ fontSize: 11, opacity: 0.78, fontWeight: 900 }}>
-                                    ainda sem capítulo
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        </button>
-                      );
-                    })
-                  ) : (
-                    <div style={{ padding: 12, borderRadius: 14, border: "1px dashed var(--hdud-border)", opacity: 0.9 }}>
-                      <div style={{ fontWeight: 980, marginBottom: 8 }}>Ainda não há memórias publicadas suas para agrupar.</div>
-                      <button className="hdud-btn hdud-btn-primary" onClick={() => navigate("/memories")}>
-                        Registrar memórias
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                <div style={{ marginTop: 14 }} className="hdud-subtle-divider" />
-
-                <div style={{ marginTop: 12 }}>
-                  <div style={{ fontWeight: 900, fontSize: 12, opacity: 0.92 }}>Prévia da sugestão</div>
-
-                  {chapterSuggestion ? (
-                    <div
-                      style={{
-                        marginTop: 10,
-                        border: "1px solid var(--hdud-border)",
-                        borderRadius: 14,
-                        background: "var(--hdud-surface)",
-                        padding: 12,
-                      }}
-                    >
-                      <div style={{ fontWeight: 950, fontSize: 13, lineHeight: 1.25 }}>
-                        {chapterSuggestion.title}
-                      </div>
-
-                      <div style={{ marginTop: 8, fontSize: 12, opacity: 0.82, fontWeight: 750, lineHeight: 1.4 }}>
-                        {chapterSuggestion.description}
-                      </div>
-
-                      <div style={{ marginTop: 10, fontSize: 12, opacity: 0.8, fontWeight: 750, lineHeight: 1.45, whiteSpace: "pre-line" }}>
-                        {clampText(chapterSuggestion.body, 420)}
-                      </div>
-                    </div>
-                  ) : (
-                    <div
-                      style={{
-                        marginTop: 10,
-                        padding: 12,
-                        borderRadius: 14,
-                        border: "1px dashed var(--hdud-border)",
-                        opacity: 0.88,
-                      }}
-                    >
-                      Selecione memórias para montar a sugestão.
-                    </div>
-                  )}
-                </div>
-
-                {suggestionNotice ? (
-                  <div
-                    style={{
-                      marginTop: 12,
-                      borderRadius: 12,
-                      padding: "10px 12px",
-                      border: "1px solid var(--hdud-warn-border)",
-                      background: "color-mix(in srgb, var(--hdud-card) 90%, var(--hdud-warn-bg))",
-                      fontSize: 12,
-                      fontWeight: 800,
-                      lineHeight: 1.35,
-                    }}
-                  >
-                    {suggestionNotice}
-                  </div>
-                ) : null}
-
-                <div style={{ marginTop: 12, display: "grid", gap: 8 }}>
-                  <button
-                    className="hdud-btn hdud-btn-primary"
-                    onClick={() => void createSuggestedChapter()}
-                    disabled={!suggestionCanCreate || creatingSuggestedChapter}
-                    style={{
-                      width: "100%",
-                      borderRadius: 14,
-                      padding: "10px 12px",
-                      fontWeight: 900,
-                      opacity: !suggestionCanCreate || creatingSuggestedChapter ? 0.7 : 1,
-                    }}
-                    title="Enviar prévia para o editor"
-                  >
-                    {creatingSuggestedChapter ? "Abrindo editor…" : "Levar para editor"}
-                  </button>
-
-                  <button
-                    className="hdud-btn"
-                    onClick={goChapters}
-                    style={{
-                      width: "100%",
-                      borderRadius: 14,
-                      padding: "10px 12px",
-                      fontWeight: 900,
-                      background: "var(--hdud-surface-2)",
-                      border: "1px solid var(--hdud-border)",
-                    }}
-                    title="Abrir área de capítulos"
-                  >
-                    Ir para capítulos
-                  </button>
-                </div>
-
-                <div style={{ marginTop: 10, fontSize: 11, opacity: 0.72, fontWeight: 750, lineHeight: 1.4 }}>
-                  O Dashboard prepara a prévia editorial e envia para o editor. O capítulo só será salvo no banco quando o usuário decidir.
-                </div>
-              </div>
-
-              <div style={miniCard} className="hdud-mini-card">
-                <div style={{ fontWeight: 950, fontSize: 12, letterSpacing: 0.9, textTransform: "uppercase", opacity: 0.92 }}>
-                  Biblioteca rápida
-                </div>
-                <div style={{ marginTop: 8, fontSize: 12, opacity: 0.78, fontWeight: 750 }}>
-                  Um clique. Sem cerimônia.
-                </div>
-
-                <div style={{ marginTop: 12 }} className="hdud-subtle-divider" />
-
-                <div style={{ marginTop: 12 }}>
-                  <div style={{ fontWeight: 850, fontSize: 12, opacity: 0.92 }}>Minhas memórias publicadas</div>
-                  <div style={{ marginTop: 10, display: "grid", gap: 8 }}>
-                    {memoriesTop5.length ? (
-                      memoriesTop5.map((m) => (
-                        <button
-                          key={`m-top-${m.source_id}`}
-                          onClick={() => {
-                            const nav = m?.meta?.nav;
-                            if (nav) navigate(nav);
-                            else openMemory(Number(m.source_id));
-                          }}
-                          className="hdud-btn hdud-mini-card hdud-rail-item"
-                          style={{
-                            border: "1px solid var(--hdud-border)",
-                            background: "var(--hdud-surface)",
-                            borderRadius: 14,
-                            padding: 10,
-                            textAlign: "left",
-                            width: "100%",
-                            boxShadow: "none",
-                            transition: "transform 140ms ease, box-shadow 140ms ease, border-color 140ms ease",
-                          }}
-                          title="Abrir memória"
-                        >
-                          <div style={{ fontWeight: 850, fontSize: 12, lineHeight: 1.2 }}>
-                            {clampText(m.title, 70) || "(Memória sem título)"}
-                          </div>
-                          <div style={{ marginTop: 6, fontSize: 12, opacity: 0.78, fontWeight: 750 }}>
-                            {formatRelative(m.date)}
-                          </div>
-                        </button>
-                      ))
-                    ) : (
-                      <div style={{ padding: 12, borderRadius: 14, border: "1px dashed var(--hdud-border)", opacity: 0.9 }}>
-                        <div style={{ fontWeight: 980, marginBottom: 8 }}>Nenhuma memória publicada ainda.</div>
-                        <button className="hdud-btn hdud-btn-primary" onClick={() => navigate("/memories")}>
-                          Registrar primeira memória
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                <div style={{ marginTop: 14 }} className="hdud-subtle-divider" />
-
-                <div style={{ marginTop: 12 }}>
-                  <div style={{ fontWeight: 850, fontSize: 12, opacity: 0.92 }}>Meus capítulos publicados</div>
-                  <div style={{ marginTop: 10, display: "grid", gap: 8 }}>
-                    {chaptersTop5.length ? (
-                      chaptersTop5.map((c) => (
-                        <button
-                          key={`c-top-${c.source_id}`}
-                          onClick={() => {
-                            const id = (c?.meta as any)?.chapter_id ?? c.source_id;
-                            openChapter(id);
-                          }}
-                          className="hdud-btn hdud-mini-card hdud-rail-item"
-                          style={{
-                            border: "1px solid var(--hdud-border)",
-                            background: "var(--hdud-surface)",
-                            borderRadius: 14,
-                            padding: 10,
-                            textAlign: "left",
-                            width: "100%",
-                            boxShadow: "none",
-                            transition: "transform 140ms ease, box-shadow 140ms ease, border-color 140ms ease",
-                          }}
-                          title="Abrir capítulo"
-                        >
-                          <div style={{ fontWeight: 850, fontSize: 12, lineHeight: 1.2 }}>
-                            {clampText(c.title, 70) || "(Capítulo sem título)"}
-                          </div>
-                          <div style={{ marginTop: 6, fontSize: 12, opacity: 0.78, fontWeight: 750 }}>
-                            {formatRelative(c.date)}
-                          </div>
-                        </button>
-                      ))
-                    ) : (
-                      <div style={{ padding: 12, borderRadius: 14, border: "1px dashed var(--hdud-border)", opacity: 0.9 }}>
-                        <div style={{ fontWeight: 980, marginBottom: 8 }}>Seu mapa publicado ainda está vazio.</div>
-                        <button className="hdud-btn hdud-btn-primary" onClick={() => navigate("/chapters")}>
-                          Criar primeiro capítulo
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              <div style={miniCard} className="hdud-mini-card">
-                <div style={{ fontSize: 13, fontWeight: 980, lineHeight: 1.2, letterSpacing: -0.3 }}>
-                  Identidade é ativo.
-                  <br />
-                  Registro é poder.
-                </div>
-                <div style={{ marginTop: 8, fontSize: 12, opacity: 0.78, fontWeight: 750 }}>
-                  O HDUD trata memória como infraestrutura.
-                </div>
-              </div>
-            </div>
-          </aside>
+            </section>
+          </main>
         </div>
       </div>
     </div>

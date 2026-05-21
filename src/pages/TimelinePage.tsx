@@ -1,4 +1,4 @@
-// C:\HDUD_DATA\hdud-web-app\src\pages\TimelinePage.tsx
+﻿// C:\HDUD_DATA\hdud-web-app\src\pages\TimelinePage.tsx
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -54,7 +54,7 @@ import {
 
 export default function TimelinePage() {
   const navigate = useNavigate();
-  const filters: FilterKey[] = ["Tudo", "Memórias", "Capítulos"];
+  const filters: FilterKey[] = ["Tudo", "MemÃ³rias", "CapÃ­tulos"];
 
   const [activeFilter, setActiveFilter] = useState<FilterKey>("Tudo");
   const [loading, setLoading] = useState(false);
@@ -113,13 +113,13 @@ export default function TimelinePage() {
 
   function submitApprovedSuggestions() {
     if (!approvedSuggestionIds.length) {
-      setSuggestionNotice("Selecione ao menos uma sugestão para submeter.");
+      setSuggestionNotice("Selecione ao menos uma sugestÃ£o para submeter.");
       return;
     }
 
     setSubmittedSuggestionIds(approvedSuggestionIds);
     setSuggestionNotice(
-      `${approvedSuggestionIds.length} sugestão(ões) aprovada(s) e marcada(s) como pronta(s) para submissão.`
+      `${approvedSuggestionIds.length} sugestÃ£o(Ãµes) aprovada(s) e marcada(s) como pronta(s) para submissÃ£o.`
     );
   }
 
@@ -190,7 +190,7 @@ export default function TimelinePage() {
             ? data?.detail || data?.error || JSON.stringify(data)
             : String(data);
 
-        setErrorMsg(`Não foi possível carregar a Timeline (HTTP ${status}). ${detail || ""}`.trim());
+        setErrorMsg(`NÃ£o foi possÃ­vel carregar a Timeline (HTTP ${status}). ${detail || ""}`.trim());
         setEvents([]);
         setWarnings([]);
         setTimelineMeta(null);
@@ -217,7 +217,7 @@ export default function TimelinePage() {
       for (const it of rawItems) {
         const ev = normalizeApiTimelineItemToEvent(it);
         if (!ev) continue;
-        if (detectEventKind(ev) === "Versão") continue;
+        if (detectEventKind(ev) === "VersÃ£o") continue;
         normalized.push(ev);
       }
 
@@ -290,10 +290,10 @@ export default function TimelinePage() {
       } else {
         setInventoryMemoriesTotal(null);
         if (memRes.status && memRes.status !== 404) {
-          nextWarnings.push(`Inventário de memórias indisponível (HTTP ${memRes.status}).`);
+          nextWarnings.push(`InventÃ¡rio de memÃ³rias indisponÃ­vel (HTTP ${memRes.status}).`);
         }
         if (looksLikeHtml(memRes.data)) {
-          nextWarnings.push("Inventário de memórias retornou HTML em vez de JSON.");
+          nextWarnings.push("InventÃ¡rio de memÃ³rias retornou HTML em vez de JSON.");
         }
       }
 
@@ -309,10 +309,10 @@ export default function TimelinePage() {
       } else {
         setInventoryChaptersTotal(null);
         if (chapRes.status && chapRes.status !== 404) {
-          nextWarnings.push(`Inventário de capítulos indisponível (HTTP ${chapRes.status}).`);
+          nextWarnings.push(`InventÃ¡rio de capÃ­tulos indisponÃ­vel (HTTP ${chapRes.status}).`);
         }
         if (looksLikeHtml(chapRes.data)) {
-          nextWarnings.push("Inventário de capítulos retornou HTML em vez de JSON.");
+          nextWarnings.push("InventÃ¡rio de capÃ­tulos retornou HTML em vez de JSON.");
         }
       }
 
@@ -348,16 +348,16 @@ export default function TimelinePage() {
   }, [activeFilter, debouncedQuery, searchTick]);
 
   const allDisplayableEvents = useMemo(() => {
-    return events.filter((ev) => detectEventKind(ev) !== "Versão");
+    return events.filter((ev) => detectEventKind(ev) !== "VersÃ£o");
   }, [events]);
 
   const displayEvents = useMemo(() => {
-    if (activeFilter === "Memórias") {
-      return allDisplayableEvents.filter((ev) => detectEventKind(ev) === "Memória");
+    if (activeFilter === "MemÃ³rias") {
+      return allDisplayableEvents.filter((ev) => detectEventKind(ev) === "MemÃ³ria");
     }
 
-    if (activeFilter === "Capítulos") {
-      return allDisplayableEvents.filter((ev) => detectEventKind(ev) === "Capítulo");
+    if (activeFilter === "CapÃ­tulos") {
+      return allDisplayableEvents.filter((ev) => detectEventKind(ev) === "CapÃ­tulo");
     }
 
     return allDisplayableEvents;
@@ -370,13 +370,13 @@ export default function TimelinePage() {
   const chipCounts = useMemo(() => {
     const visibleMemoriesFallback = countDistinctByKind(
       events,
-      "Memória",
+      "MemÃ³ria",
       detectEventKind,
       extractTarget
     );
     const visibleChaptersFallback = countDistinctByKind(
       events,
-      "Capítulo",
+      "CapÃ­tulo",
       detectEventKind,
       extractTarget
     );
@@ -391,10 +391,10 @@ export default function TimelinePage() {
       : inventoryChaptersTotal ?? visibleApiChaptersTotal ?? visibleChaptersFallback;
 
     return {
-      Tudo: memories + chapters,
-      Memórias: memories,
-      Capítulos: chapters,
-    };
+	  Tudo: memories + chapters,
+	  Memorias: memories,
+	  Capitulos: chapters,
+	};
   }, [
     events,
     inventoryMemoriesTotal,
@@ -433,7 +433,7 @@ export default function TimelinePage() {
   }, [displayThreads]);
 
   const statusLine = useMemo(() => {
-    if (loading) return "Carregando…";
+    if (loading) return "Carregandoâ€¦";
     if (errorMsg) return "Erro";
     return "Ativa";
   }, [loading, errorMsg]);
@@ -447,15 +447,15 @@ export default function TimelinePage() {
       if (mem == null && chap == null) return null;
 
       const parts: string[] = [];
-      if (mem != null) parts.push(`Memórias no acervo: ${mem}`);
-      if (chap != null) parts.push(`Capítulos no acervo: ${chap}`);
-      return parts.join(" • ");
+      if (mem != null) parts.push(`MemÃ³rias no acervo: ${mem}`);
+      if (chap != null) parts.push(`CapÃ­tulos no acervo: ${chap}`);
+      return parts.join(" â€¢ ");
     }
 
     const parts: string[] = [];
-    if (searchMemoriesTotal != null) parts.push(`Memórias encontradas: ${searchMemoriesTotal}`);
-    if (searchChaptersTotal != null) parts.push(`Capítulos encontrados: ${searchChaptersTotal}`);
-    return parts.length ? parts.join(" • ") : null;
+    if (searchMemoriesTotal != null) parts.push(`MemÃ³rias encontradas: ${searchMemoriesTotal}`);
+    if (searchChaptersTotal != null) parts.push(`CapÃ­tulos encontrados: ${searchChaptersTotal}`);
+    return parts.length ? parts.join(" â€¢ ") : null;
   }, [
     inventoryMemoriesTotal,
     inventoryChaptersTotal,
@@ -539,7 +539,7 @@ export default function TimelinePage() {
     }
 
     return {
-      topTitle: topThread.lead.title || "(sem título)",
+      topTitle: topThread.lead.title || "(sem tÃ­tulo)",
       threads: displayThreads.length,
       chapters: activeChapters.size,
       memories: activeMemories.size,
@@ -563,11 +563,11 @@ export default function TimelinePage() {
 
     let text = "";
     if (recentCount >= 5) {
-      text = `A narrativa acelerou nos últimos dias, com ${recentCount} threads recentes e protagonismo de ${kindLabel.toLowerCase()} em “${topRecent.lead.title}”.`;
+      text = `A narrativa acelerou nos Ãºltimos dias, com ${recentCount} threads recentes e protagonismo de ${kindLabel.toLowerCase()} em â€œ${topRecent.lead.title}â€.`;
     } else if (recentCount >= 2) {
-      text = `O sistema detecta continuidade narrativa recente, com ${recentCount} threads ativas e maior concentração editorial em “${topRecent.lead.title}”.`;
+      text = `O sistema detecta continuidade narrativa recente, com ${recentCount} threads ativas e maior concentraÃ§Ã£o editorial em â€œ${topRecent.lead.title}â€.`;
     } else {
-      text = `O movimento mais forte deste recorte está em “${topRecent.lead.title}”, que lidera a leitura editorial atual da Timeline.`;
+      text = `O movimento mais forte deste recorte estÃ¡ em â€œ${topRecent.lead.title}â€, que lidera a leitura editorial atual da Timeline.`;
     }
 
     return {
@@ -575,7 +575,7 @@ export default function TimelinePage() {
       text,
       meta:
         days != null
-          ? `Último pico percebido ${days === 0 ? "hoje" : days === 1 ? "ontem" : `há ${days} dias`}`
+          ? `Ãšltimo pico percebido ${days === 0 ? "hoje" : days === 1 ? "ontem" : `hÃ¡ ${days} dias`}`
           : "Pico narrativo detectado",
     };
   }, [displayThreads]);
@@ -598,12 +598,12 @@ export default function TimelinePage() {
     return [
       {
         key: "memories-scope",
-        label: "Memórias",
+        label: "MemÃ³rias",
         value: scopeLabel(inventoryDiagnostics.memoriesScope),
       },
       {
         key: "chapters-scope",
-        label: "Capítulos",
+        label: "CapÃ­tulos",
         value: scopeLabel(inventoryDiagnostics.chaptersScope),
       },
     ];
@@ -611,9 +611,9 @@ export default function TimelinePage() {
 
   const inventoryRouteLine = useMemo(() => {
     const parts: string[] = [];
-    if (inventoryDiagnostics.memoriesRouteUsed) parts.push(`memórias: ${inventoryDiagnostics.memoriesRouteUsed}`);
-    if (inventoryDiagnostics.chaptersRouteUsed) parts.push(`capítulos: ${inventoryDiagnostics.chaptersRouteUsed}`);
-    return parts.length ? parts.join(" • ") : null;
+    if (inventoryDiagnostics.memoriesRouteUsed) parts.push(`memÃ³rias: ${inventoryDiagnostics.memoriesRouteUsed}`);
+    if (inventoryDiagnostics.chaptersRouteUsed) parts.push(`capÃ­tulos: ${inventoryDiagnostics.chaptersRouteUsed}`);
+    return parts.length ? parts.join(" â€¢ ") : null;
   }, [inventoryDiagnostics]);
 
   const combinedWarnings = useMemo(() => {
@@ -631,7 +631,7 @@ export default function TimelinePage() {
             <div style={styles.eyebrow}>Editorial Timeline</div>
             <div style={styles.h1}>Timeline Editorial</div>
             <div style={styles.sub}>
-              A história ganha forma em uma linha do tempo viva — com relevância editorial, contexto narrativo e evolução das memórias ao longo dos capítulos.
+              A histÃ³ria ganha forma em uma linha do tempo viva â€” com relevÃ¢ncia editorial, contexto narrativo e evoluÃ§Ã£o das memÃ³rias ao longo dos capÃ­tulos.
             </div>
 
             <div style={styles.badgeRow}>
@@ -640,7 +640,7 @@ export default function TimelinePage() {
                 {lastUpdated && !loading && !errorMsg ? (
                   <span style={{ opacity: 0.78 }}>
                     {" "}
-                    • Atualizado:{" "}
+                    â€¢ Atualizado:{" "}
                     <b>
                       {lastUpdated.toLocaleTimeString("pt-BR", {
                         hour: "2-digit",
@@ -669,7 +669,7 @@ export default function TimelinePage() {
 
               {editorialSummary.scoreAvg != null ? (
                 <span style={styles.badgeSoft}>
-                  Média: <b style={{ opacity: 1 }}>{editorialSummary.scoreAvg}</b>
+                  MÃ©dia: <b style={{ opacity: 1 }}>{editorialSummary.scoreAvg}</b>
                 </span>
               ) : null}
 
@@ -688,7 +688,7 @@ export default function TimelinePage() {
               onClick={loadAll}
               disabled={loading || inventoryLoading}
             >
-              {loading || inventoryLoading ? "Atualizando…" : "Atualizar"}
+              {loading || inventoryLoading ? "Atualizandoâ€¦" : "Atualizar"}
             </button>
           </div>
         </div>
@@ -719,13 +719,13 @@ export default function TimelinePage() {
                 </div>
 
                 <div style={styles.summarySeal}>
-                  {labelForKind(narrativeSummary.heroKind)} • score {narrativeSummary.heroScore}
+                  {labelForKind(narrativeSummary.heroKind)} â€¢ score {narrativeSummary.heroScore}
                 </div>
               </div>
 
               <div style={styles.summaryText}>
-                <b>{narrativeSummary.threads}</b> threads • <b>{narrativeSummary.chapters}</b> capítulos •{" "}
-                <b>{narrativeSummary.memories}</b> memórias
+                <b>{narrativeSummary.threads}</b> threads â€¢ <b>{narrativeSummary.chapters}</b> capÃ­tulos â€¢{" "}
+                <b>{narrativeSummary.memories}</b> memÃ³rias
               </div>
 
               <div style={styles.summaryHighlight}>
@@ -767,7 +767,7 @@ export default function TimelinePage() {
             <div style={styles.sectionEyebrowStrong}>Narrative Engine</div>
             <div style={styles.cardTitleHero}>Pulso narrativo</div>
             <div style={styles.cardMetaStrong}>
-              O retrato executivo do movimento da história neste recorte da Timeline.
+              O retrato executivo do movimento da histÃ³ria neste recorte da Timeline.
             </div>
           </div>
 
@@ -778,12 +778,12 @@ export default function TimelinePage() {
 
         <div style={styles.pulseGrid}>
           <div style={{ ...styles.pulseMetricCard, ...styles.pulseMetricCardFeatured }}>
-            <div style={styles.pulseMetricLabel}>Memórias em movimento</div>
+            <div style={styles.pulseMetricLabel}>MemÃ³rias em movimento</div>
             <div style={styles.pulseMetricValueFeatured}>{narrativeMomentum.activeMemories}</div>
           </div>
 
           <div style={styles.pulseMetricCard}>
-            <div style={styles.pulseMetricLabel}>Capítulos ativos</div>
+            <div style={styles.pulseMetricLabel}>CapÃ­tulos ativos</div>
             <div style={styles.pulseMetricValue}>{narrativeMomentum.activeChapters}</div>
           </div>
 
@@ -805,27 +805,27 @@ export default function TimelinePage() {
             <div style={styles.sectionEyebrow}>Narrative Order</div>
             <div style={styles.cardTitleLarge}>Em ordem editorial</div>
             <div style={styles.cardMetaStrong}>
-              Os itens aparecem por relevância narrativa e, dentro de cada card, a linha narrativa mostra os movimentos mais importantes daquela história.
+              Os itens aparecem por relevÃ¢ncia narrativa e, dentro de cada card, a linha narrativa mostra os movimentos mais importantes daquela histÃ³ria.
             </div>
           </div>
-          <div style={styles.rightInfoBadge}>{loading ? "Carregando…" : "Threads narrativas ativas"}</div>
+          <div style={styles.rightInfoBadge}>{loading ? "Carregandoâ€¦" : "Threads narrativas ativas"}</div>
         </div>
 
         {errorMsg ? (
           <div style={styles.errorBox}>
-            <div style={{ fontWeight: 900 }}>Não foi possível carregar a Timeline</div>
+            <div style={{ fontWeight: 900 }}>NÃ£o foi possÃ­vel carregar a Timeline</div>
             <div style={{ marginTop: 6, opacity: 0.85 }}>{errorMsg}</div>
             <button type="button" style={{ ...styles.btnPrimary, marginTop: 12 }} onClick={loadAll}>
               Tentar novamente
             </button>
           </div>
         ) : loading ? (
-          <div style={styles.infoBox}>Carregando eventos…</div>
+          <div style={styles.infoBox}>Carregando eventosâ€¦</div>
         ) : displayThreads.length === 0 ? (
           <div style={styles.infoBox}>
             <div style={{ fontWeight: 900 }}>Nada para mostrar</div>
             <div style={{ marginTop: 6, opacity: 0.85 }}>
-              Ajuste filtro ou busca, ou crie uma memória/capítulo para a timeline ganhar vida.
+              Ajuste filtro ou busca, ou crie uma memÃ³ria/capÃ­tulo para a timeline ganhar vida.
             </div>
           </div>
         ) : (
@@ -838,7 +838,7 @@ export default function TimelinePage() {
         )}
 
         <div style={styles.footerNote}>
-          A tela consome <code>/api/timeline</code> com <code>q</code>, <code>type</code> e <code>limit</code>. A navegação prioriza o <code>meta.nav</code> vindo do backend para evitar abrir o ID errado.
+          A tela consome <code>/api/timeline</code> com <code>q</code>, <code>type</code> e <code>limit</code>. A navegaÃ§Ã£o prioriza o <code>meta.nav</code> vindo do backend para evitar abrir o ID errado.
         </div>
       </div>
 
@@ -848,7 +848,7 @@ export default function TimelinePage() {
             <div style={styles.sectionEyebrowMuted}>Editorial Tools</div>
             <div style={styles.cardTitleTools}>Ferramentas editoriais</div>
             <div style={styles.cardMeta}>
-              Busca, filtros e indicadores operacionais para leitura e exploração da Timeline híbrida.
+              Busca, filtros e indicadores operacionais para leitura e exploraÃ§Ã£o da Timeline hÃ­brida.
             </div>
             {inventoryLine ? <div style={{ ...styles.cardMeta, marginTop: 8 }}>{inventoryLine}</div> : null}
             {inventoryRouteLine ? (
@@ -859,8 +859,8 @@ export default function TimelinePage() {
           </div>
 
           <div style={styles.rightInfoBadgeMuted}>
-            Visíveis: <b>{displayThreads.length}</b>
-            {inventoryLoading ? <span style={{ marginLeft: 8, opacity: 0.75 }}>• Inventário…</span> : null}
+            VisÃ­veis: <b>{displayThreads.length}</b>
+            {inventoryLoading ? <span style={{ marginLeft: 8, opacity: 0.75 }}>â€¢ InventÃ¡rioâ€¦</span> : null}
           </div>
         </div>
 
@@ -870,21 +870,21 @@ export default function TimelinePage() {
           narrativeThreadSummary.multiEventThreads != null) && (
           <div style={styles.editorialOverviewRow}>
             <div style={styles.editorialOverviewCardMuted}>
-              <div style={styles.editorialOverviewLabel}>Alta relevância</div>
-              <div style={styles.editorialOverviewValue}>{editorialSummary.high ?? "—"}</div>
+              <div style={styles.editorialOverviewLabel}>Alta relevÃ¢ncia</div>
+              <div style={styles.editorialOverviewValue}>{editorialSummary.high ?? "â€”"}</div>
             </div>
             <div style={styles.editorialOverviewCardMuted}>
-              <div style={styles.editorialOverviewLabel}>Boa relevância</div>
-              <div style={styles.editorialOverviewValue}>{editorialSummary.medium ?? "—"}</div>
+              <div style={styles.editorialOverviewLabel}>Boa relevÃ¢ncia</div>
+              <div style={styles.editorialOverviewValue}>{editorialSummary.medium ?? "â€”"}</div>
             </div>
             <div style={styles.editorialOverviewCardMuted}>
               <div style={styles.editorialOverviewLabel}>Base narrativa</div>
-              <div style={styles.editorialOverviewValue}>{editorialSummary.low ?? "—"}</div>
+              <div style={styles.editorialOverviewValue}>{editorialSummary.low ?? "â€”"}</div>
             </div>
             <div style={styles.editorialOverviewCardMuted}>
-              <div style={styles.editorialOverviewLabel}>Threads com múltiplos movimentos</div>
+              <div style={styles.editorialOverviewLabel}>Threads com mÃºltiplos movimentos</div>
               <div style={styles.editorialOverviewValue}>
-                {narrativeThreadSummary.multiEventThreads ?? "—"}
+                {narrativeThreadSummary.multiEventThreads ?? "â€”"}
               </div>
             </div>
           </div>
@@ -905,9 +905,9 @@ export default function TimelinePage() {
             const count =
               f === "Tudo"
                 ? chipCounts.Tudo
-                : f === "Memórias"
-                ? chipCounts.Memórias
-                : chipCounts.Capítulos;
+                : f === "MemÃ³rias"
+                ? chipCounts.Memorias
+                : chipCounts.Capitulos;
 
             return (
               <button
@@ -937,7 +937,7 @@ export default function TimelinePage() {
                     runSearchNow();
                   }
                 }}
-                placeholder="Título, conteúdo, memória, capítulo…"
+                placeholder="TÃ­tulo, conteÃºdo, memÃ³ria, capÃ­tuloâ€¦"
               />
             </div>
 
@@ -959,7 +959,7 @@ export default function TimelinePage() {
           </div>
 
           <div style={{ ...styles.smallMuted, marginTop: 10 }}>
-            A pesquisa consulta a API real por <code>q</code>, <code>type</code> e <code>limit</code>, com contexto de capítulo, score editorial e agrupamento em linha narrativa.
+            A pesquisa consulta a API real por <code>q</code>, <code>type</code> e <code>limit</code>, com contexto de capÃ­tulo, score editorial e agrupamento em linha narrativa.
           </div>
         </div>
 
@@ -967,7 +967,7 @@ export default function TimelinePage() {
           <div style={styles.warnBoxMuted}>
             <div style={{ fontWeight: 900, marginBottom: 6 }}>Avisos</div>
             {combinedWarnings.slice(0, 10).map((w, i) => (
-              <div key={`warn-${i}`}>• {w}</div>
+              <div key={`warn-${i}`}>â€¢ {w}</div>
             ))}
           </div>
         )}
@@ -978,43 +978,50 @@ export default function TimelinePage() {
 
 const styles: Record<string, React.CSSProperties> = {
   page: {
-    padding: 18,
+    width: "100%",
+    maxWidth: 1040,
+    margin: "0 auto",
+    padding: "8px 0 24px",
+    boxSizing: "border-box",
     color: "var(--hdud-text)",
+    overflowX: "hidden",
+    minWidth: 0,
   },
 
   heroHeaderCard: {
     position: "relative",
     overflow: "hidden",
     background:
-      "linear-gradient(180deg, rgba(99,102,241,0.09) 0%, rgba(255,255,255,0.03) 24%, var(--hdud-card) 100%)",
-    borderRadius: 22,
-    padding: 18,
+      "linear-gradient(180deg, rgba(99,102,241,0.075) 0%, rgba(255,255,255,0.025) 24%, var(--hdud-card) 100%)",
+    borderRadius: 20,
+    padding: "16px 17px",
     boxShadow:
-      "0 22px 48px rgba(15, 23, 42, 0.12), 0 12px 24px rgba(99,102,241,0.08), inset 0 1px 0 rgba(255,255,255,0.05)",
-    border: "1px solid rgba(99,102,241,0.18)",
-    marginBottom: 14,
+      "0 16px 34px rgba(15, 23, 42, 0.09), 0 8px 18px rgba(99,102,241,0.06), inset 0 1px 0 rgba(255,255,255,0.045)",
+    border: "1px solid rgba(99,102,241,0.16)",
+    marginBottom: 12,
+    minWidth: 0,
   },
 
   heroHeaderGlowLeft: {
     position: "absolute",
-    top: -40,
-    left: -30,
-    width: 180,
-    height: 180,
+    top: -48,
+    left: -38,
+    width: 150,
+    height: 150,
     borderRadius: "50%",
-    background: "radial-gradient(circle, rgba(99,102,241,0.14) 0%, rgba(99,102,241,0) 72%)",
+    background: "radial-gradient(circle, rgba(99,102,241,0.11) 0%, rgba(99,102,241,0) 72%)",
     filter: "blur(10px)",
     pointerEvents: "none",
   },
 
   heroHeaderGlowRight: {
     position: "absolute",
-    top: -24,
-    right: 30,
-    width: 160,
-    height: 160,
+    top: -34,
+    right: 18,
+    width: 136,
+    height: 136,
     borderRadius: "50%",
-    background: "radial-gradient(circle, rgba(16,185,129,0.08) 0%, rgba(16,185,129,0) 72%)",
+    background: "radial-gradient(circle, rgba(16,185,129,0.065) 0%, rgba(16,185,129,0) 72%)",
     filter: "blur(10px)",
     pointerEvents: "none",
   },
@@ -1022,149 +1029,157 @@ const styles: Record<string, React.CSSProperties> = {
   headerRow: {
     display: "flex",
     justifyContent: "space-between",
-    gap: 16,
+    gap: 14,
     alignItems: "flex-start",
     position: "relative",
     zIndex: 1,
+    minWidth: 0,
   },
 
   headerActions: {
     display: "flex",
     alignItems: "center",
-    gap: 10,
+    gap: 8,
     flexWrap: "wrap",
+    minWidth: 0,
   },
 
   eyebrow: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: 900,
     letterSpacing: 0.75,
     textTransform: "uppercase",
-    opacity: 0.68,
-    marginBottom: 8,
+    opacity: 0.66,
+    marginBottom: 6,
   },
 
   h1: {
-    fontSize: 32,
+    fontSize: "clamp(27px, 2.5vw, 32px)",
     fontWeight: 900,
-    letterSpacing: -0.7,
-    marginBottom: 8,
-    lineHeight: 1.04,
+    letterSpacing: -0.72,
+    marginBottom: 6,
+    lineHeight: 1.03,
   },
 
   sub: {
-    opacity: 0.84,
-    fontSize: 14,
-    lineHeight: 1.65,
-    maxWidth: 980,
+    opacity: 0.82,
+    fontSize: 13,
+    lineHeight: 1.52,
+    maxWidth: 920,
   },
 
   badgeRow: {
-    marginTop: 12,
+    marginTop: 10,
     display: "flex",
-    gap: 8,
+    gap: 7,
     flexWrap: "wrap",
     alignItems: "center",
+    minWidth: 0,
   },
 
   badgeSoftPrimary: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: 800,
-    padding: "7px 11px",
+    padding: "6px 10px",
     borderRadius: 999,
     background: "rgba(99,102,241,0.10)",
-    border: "1px solid rgba(99,102,241,0.18)",
+    border: "1px solid rgba(99,102,241,0.16)",
     color: "var(--hdud-text)",
     opacity: 0.96,
+    maxWidth: "100%",
   },
 
   badgeSoft: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: 800,
-    padding: "7px 11px",
+    padding: "6px 10px",
     borderRadius: 999,
-    background: "rgba(255,255,255,0.05)",
-    border: "1px solid rgba(255,255,255,0.08)",
+    background: "rgba(255,255,255,0.045)",
+    border: "1px solid rgba(255,255,255,0.07)",
     color: "var(--hdud-text)",
-    opacity: 0.94,
+    opacity: 0.92,
+    maxWidth: "100%",
   },
 
   executiveStrip: {
     display: "grid",
-    gridTemplateColumns: "1.1fr 1fr",
-    gap: 12,
-    marginBottom: 14,
+    gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+    gap: 10,
+    marginBottom: 12,
+    minWidth: 0,
   },
 
   summaryCard: {
     position: "relative",
     overflow: "hidden",
-    borderRadius: 18,
-    padding: 14,
-    border: "1px solid rgba(16,185,129,0.18)",
-    background: "linear-gradient(180deg, rgba(16,185,129,0.09) 0%, rgba(255,255,255,0.02) 28%, var(--hdud-card) 100%)",
-    boxShadow: "0 12px 24px rgba(16, 185, 129, 0.08)",
+    borderRadius: 16,
+    padding: 12,
+    border: "1px solid rgba(16,185,129,0.16)",
+    background: "linear-gradient(180deg, rgba(16,185,129,0.075) 0%, rgba(255,255,255,0.018) 28%, var(--hdud-card) 100%)",
+    boxShadow: "0 10px 18px rgba(16, 185, 129, 0.055)",
+    minWidth: 0,
   },
 
   summaryGlow: {
     position: "absolute",
-    top: -34,
-    right: -22,
-    width: 140,
-    height: 140,
+    top: -42,
+    right: -30,
+    width: 116,
+    height: 116,
     borderRadius: "50%",
-    background: "radial-gradient(circle, rgba(16,185,129,0.12) 0%, rgba(16,185,129,0) 72%)",
+    background: "radial-gradient(circle, rgba(16,185,129,0.10) 0%, rgba(16,185,129,0) 72%)",
     pointerEvents: "none",
   },
 
   summaryHeader: {
     display: "flex",
     justifyContent: "space-between",
-    gap: 12,
+    gap: 10,
     alignItems: "flex-start",
     flexWrap: "wrap",
     position: "relative",
     zIndex: 1,
+    minWidth: 0,
   },
 
   sectionEyebrow: {
     fontSize: 10,
     fontWeight: 900,
-    letterSpacing: 0.65,
+    letterSpacing: 0.62,
     textTransform: "uppercase",
-    opacity: 0.62,
-    marginBottom: 6,
+    opacity: 0.58,
+    marginBottom: 5,
   },
 
   sectionEyebrowStrong: {
     fontSize: 10,
     fontWeight: 900,
-    letterSpacing: 0.72,
+    letterSpacing: 0.68,
     textTransform: "uppercase",
-    opacity: 0.78,
-    marginBottom: 6,
+    opacity: 0.74,
+    marginBottom: 5,
   },
 
   sectionEyebrowMuted: {
     fontSize: 10,
     fontWeight: 900,
-    letterSpacing: 0.65,
+    letterSpacing: 0.62,
     textTransform: "uppercase",
-    opacity: 0.5,
-    marginBottom: 6,
+    opacity: 0.48,
+    marginBottom: 5,
   },
 
   summaryTitle: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: 900,
     marginBottom: 2,
-    letterSpacing: -0.3,
+    letterSpacing: -0.28,
   },
 
   summaryText: {
-    fontSize: 13,
-    opacity: 0.92,
-    lineHeight: 1.5,
+    fontSize: 12,
+    opacity: 0.9,
+    lineHeight: 1.42,
     maxWidth: 900,
     position: "relative",
     zIndex: 1,
@@ -1173,74 +1188,79 @@ const styles: Record<string, React.CSSProperties> = {
   summarySeal: {
     fontSize: 10,
     fontWeight: 900,
-    padding: "6px 9px",
+    padding: "5px 8px",
     borderRadius: 999,
-    border: "1px solid rgba(16,185,129,0.20)",
-    background: "rgba(255,255,255,0.22)",
+    border: "1px solid rgba(16,185,129,0.18)",
+    background: "rgba(255,255,255,0.18)",
     whiteSpace: "nowrap",
+    maxWidth: "100%",
   },
 
   summaryHighlight: {
-    marginTop: 8,
-    fontSize: 13,
+    marginTop: 7,
+    fontSize: 12,
     fontWeight: 800,
-    lineHeight: 1.42,
+    lineHeight: 1.36,
     position: "relative",
     zIndex: 1,
+    minWidth: 0,
   },
 
   momentCard: {
     position: "relative",
     overflow: "hidden",
-    borderRadius: 18,
-    padding: 14,
-    border: "1px solid rgba(59,130,246,0.14)",
-    background: "linear-gradient(180deg, rgba(59,130,246,0.07) 0%, rgba(255,255,255,0.02) 28%, var(--hdud-card) 100%)",
-    boxShadow: "0 12px 22px rgba(59,130,246,0.06)",
+    borderRadius: 16,
+    padding: 12,
+    border: "1px solid rgba(59,130,246,0.13)",
+    background: "linear-gradient(180deg, rgba(59,130,246,0.06) 0%, rgba(255,255,255,0.018) 28%, var(--hdud-card) 100%)",
+    boxShadow: "0 10px 18px rgba(59,130,246,0.045)",
+    minWidth: 0,
   },
 
   momentGlow: {
     position: "absolute",
-    top: -30,
-    right: -18,
-    width: 138,
-    height: 138,
+    top: -38,
+    right: -26,
+    width: 112,
+    height: 112,
     borderRadius: "50%",
-    background: "radial-gradient(circle, rgba(59,130,246,0.10) 0%, rgba(59,130,246,0) 72%)",
+    background: "radial-gradient(circle, rgba(59,130,246,0.085) 0%, rgba(59,130,246,0) 72%)",
     pointerEvents: "none",
   },
 
   momentHeader: {
     display: "flex",
     justifyContent: "space-between",
-    gap: 12,
+    gap: 10,
     alignItems: "center",
     flexWrap: "wrap",
     position: "relative",
     zIndex: 1,
+    minWidth: 0,
   },
 
   momentTitle: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: 900,
-    letterSpacing: -0.25,
+    letterSpacing: -0.24,
   },
 
   momentMeta: {
     fontSize: 10,
-    opacity: 0.72,
+    opacity: 0.7,
     fontWeight: 800,
     padding: "5px 8px",
     borderRadius: 999,
-    border: "1px solid rgba(255,255,255,0.08)",
-    background: "rgba(255,255,255,0.05)",
+    border: "1px solid rgba(255,255,255,0.07)",
+    background: "rgba(255,255,255,0.045)",
+    maxWidth: "100%",
   },
 
   momentText: {
-    marginTop: 8,
-    fontSize: 13,
-    lineHeight: 1.55,
-    opacity: 0.9,
+    marginTop: 7,
+    fontSize: 12,
+    lineHeight: 1.45,
+    opacity: 0.88,
     position: "relative",
     zIndex: 1,
   },
@@ -1248,335 +1268,359 @@ const styles: Record<string, React.CSSProperties> = {
   pulseCard: {
     position: "relative",
     overflow: "hidden",
-    borderRadius: 24,
-    padding: 18,
-    marginBottom: 14,
+    borderRadius: 20,
+    padding: 15,
+    marginBottom: 12,
     border: "1px solid var(--hdud-border)",
     boxShadow:
-      "0 20px 42px rgba(15, 23, 42, 0.10), inset 0 1px 0 rgba(255,255,255,0.04)",
+      "0 14px 30px rgba(15, 23, 42, 0.075), inset 0 1px 0 rgba(255,255,255,0.035)",
+    minWidth: 0,
   },
 
   pulseGlow: {
     position: "absolute",
-    top: -30,
-    right: -18,
-    width: 190,
-    height: 190,
+    top: -44,
+    right: -28,
+    width: 150,
+    height: 150,
     borderRadius: "50%",
-    background: "radial-gradient(circle, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0) 72%)",
+    background: "radial-gradient(circle, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0) 72%)",
     pointerEvents: "none",
   },
 
   pulseCardHigh: {
-    background: "linear-gradient(180deg, rgba(16,185,129,0.12) 0%, rgba(255,255,255,0.02) 22%, var(--hdud-card) 100%)",
-    border: "1px solid rgba(16, 185, 129, 0.22)",
+    background: "linear-gradient(180deg, rgba(16,185,129,0.10) 0%, rgba(255,255,255,0.018) 22%, var(--hdud-card) 100%)",
+    border: "1px solid rgba(16, 185, 129, 0.20)",
   },
 
   pulseCardMedium: {
-    background: "linear-gradient(180deg, rgba(245,158,11,0.10) 0%, rgba(255,255,255,0.02) 22%, var(--hdud-card) 100%)",
-    border: "1px solid rgba(245, 158, 11, 0.20)",
+    background: "linear-gradient(180deg, rgba(245,158,11,0.085) 0%, rgba(255,255,255,0.018) 22%, var(--hdud-card) 100%)",
+    border: "1px solid rgba(245, 158, 11, 0.18)",
   },
 
   pulseCardLow: {
-    background: "linear-gradient(180deg, rgba(255,255,255,0.03) 0%, var(--hdud-card) 100%)",
+    background: "linear-gradient(180deg, rgba(255,255,255,0.025) 0%, var(--hdud-card) 100%)",
     border: "1px solid var(--hdud-border)",
   },
 
   pulseToneBadge: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: 800,
-    padding: "8px 11px",
+    padding: "7px 10px",
     borderRadius: 999,
-    border: "1px solid rgba(255,255,255,0.08)",
-    background: "rgba(255,255,255,0.06)",
-    opacity: 0.94,
+    border: "1px solid rgba(255,255,255,0.075)",
+    background: "rgba(255,255,255,0.055)",
+    opacity: 0.92,
+    maxWidth: "100%",
   },
 
   rowBetween: {
     display: "flex",
     justifyContent: "space-between",
-    gap: 12,
+    gap: 11,
     alignItems: "flex-start",
     flexWrap: "wrap",
     position: "relative",
     zIndex: 1,
+    minWidth: 0,
   },
 
   cardTitleHero: {
     fontWeight: 900,
-    fontSize: 24,
-    letterSpacing: -0.45,
-    lineHeight: 1.05,
+    fontSize: 22,
+    letterSpacing: -0.42,
+    lineHeight: 1.04,
   },
 
   cardTitleLarge: {
     fontWeight: 900,
-    fontSize: 20,
-    letterSpacing: -0.35,
+    fontSize: 19,
+    letterSpacing: -0.34,
   },
 
   cardTitleTools: {
     fontWeight: 900,
-    fontSize: 16,
-    letterSpacing: -0.25,
+    fontSize: 15,
+    letterSpacing: -0.22,
     opacity: 0.86,
   },
 
   cardMetaStrong: {
-    fontSize: 13,
-    opacity: 0.82,
-    marginTop: 6,
-    lineHeight: 1.58,
+    fontSize: 12,
+    opacity: 0.8,
+    marginTop: 5,
+    lineHeight: 1.45,
     maxWidth: 900,
   },
 
   cardMeta: {
-    fontSize: 12,
-    opacity: 0.68,
+    fontSize: 11,
+    opacity: 0.66,
     marginTop: 4,
-    lineHeight: 1.45,
+    lineHeight: 1.38,
   },
 
   smallMuted: {
-    fontSize: 12,
-    opacity: 0.7,
+    fontSize: 11,
+    opacity: 0.68,
   },
 
   pulseGrid: {
     display: "grid",
-    gridTemplateColumns: "1.25fr repeat(3, 1fr)",
-    gap: 12,
-    marginTop: 16,
+    gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+    gap: 10,
+    marginTop: 13,
     position: "relative",
     zIndex: 1,
+    minWidth: 0,
   },
 
   pulseMetricCard: {
-    border: "1px solid rgba(255,255,255,0.08)",
-    background: "rgba(255,255,255,0.05)",
-    borderRadius: 16,
-    padding: 14,
-    boxShadow: "inset 0 1px 0 rgba(255,255,255,0.04)",
-    minHeight: 116,
+    border: "1px solid rgba(255,255,255,0.07)",
+    background: "rgba(255,255,255,0.045)",
+    borderRadius: 14,
+    padding: 12,
+    boxShadow: "inset 0 1px 0 rgba(255,255,255,0.035)",
+    minHeight: 86,
+    minWidth: 0,
   },
 
   pulseMetricCardFeatured: {
-    background: "linear-gradient(180deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.05) 100%)",
+    background: "linear-gradient(180deg, rgba(255,255,255,0.085) 0%, rgba(255,255,255,0.045) 100%)",
     boxShadow:
-      "0 14px 28px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255,255,255,0.06)",
+      "0 10px 20px rgba(15, 23, 42, 0.055), inset 0 1px 0 rgba(255,255,255,0.05)",
   },
 
   pulseMetricLabel: {
-    fontSize: 12,
-    opacity: 0.72,
+    fontSize: 11,
+    opacity: 0.7,
     fontWeight: 800,
+    lineHeight: 1.25,
   },
 
   pulseMetricValue: {
-    marginTop: 10,
-    fontSize: 30,
+    marginTop: 8,
+    fontSize: 26,
     fontWeight: 900,
-    letterSpacing: -0.55,
+    letterSpacing: -0.48,
     lineHeight: 1,
   },
 
   pulseMetricValueFeatured: {
-    marginTop: 10,
-    fontSize: 38,
+    marginTop: 8,
+    fontSize: 32,
     fontWeight: 900,
-    letterSpacing: -0.8,
+    letterSpacing: -0.72,
     lineHeight: 1,
   },
 
   timelineCard: {
     background:
-      "linear-gradient(180deg, rgba(255,255,255,0.03) 0%, var(--hdud-card) 100%)",
-    borderRadius: 22,
-    padding: 18,
+      "linear-gradient(180deg, rgba(255,255,255,0.026) 0%, var(--hdud-card) 100%)",
+    borderRadius: 20,
+    padding: 16,
     boxShadow:
-      "0 18px 38px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255,255,255,0.04)",
-    border: "1px solid rgba(255,255,255,0.08)",
-    marginBottom: 14,
+      "0 14px 30px rgba(15, 23, 42, 0.065), inset 0 1px 0 rgba(255,255,255,0.035)",
+    border: "1px solid rgba(255,255,255,0.075)",
+    marginBottom: 12,
+    minWidth: 0,
   },
 
   toolsCard: {
     background:
-      "linear-gradient(180deg, rgba(255,255,255,0.018) 0%, rgba(255,255,255,0.01) 100%)",
-    borderRadius: 18,
-    padding: 16,
+      "linear-gradient(180deg, rgba(255,255,255,0.016) 0%, rgba(255,255,255,0.008) 100%)",
+    borderRadius: 16,
+    padding: 14,
     boxShadow:
-      "0 10px 22px rgba(15, 23, 42, 0.04), inset 0 1px 0 rgba(255,255,255,0.03)",
-    border: "1px solid rgba(255,255,255,0.06)",
-    marginBottom: 14,
+      "0 8px 18px rgba(15, 23, 42, 0.035), inset 0 1px 0 rgba(255,255,255,0.025)",
+    border: "1px solid rgba(255,255,255,0.055)",
+    marginBottom: 12,
+    minWidth: 0,
   },
 
   rightInfoBadge: {
-    fontSize: 12,
-    opacity: 0.84,
-    padding: "7px 10px",
+    fontSize: 11,
+    opacity: 0.82,
+    padding: "6px 9px",
     borderRadius: 999,
-    border: "1px solid rgba(255,255,255,0.08)",
+    border: "1px solid rgba(255,255,255,0.075)",
     background: "rgba(255,255,255,0.04)",
     whiteSpace: "nowrap",
+    maxWidth: "100%",
   },
 
   rightInfoBadgeMuted: {
     fontSize: 11,
-    opacity: 0.7,
-    padding: "6px 9px",
+    opacity: 0.68,
+    padding: "5px 8px",
     borderRadius: 999,
-    border: "1px solid rgba(255,255,255,0.06)",
+    border: "1px solid rgba(255,255,255,0.055)",
     background: "rgba(255,255,255,0.03)",
     whiteSpace: "nowrap",
+    maxWidth: "100%",
   },
 
   editorialOverviewRow: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))",
-    gap: 10,
-    marginTop: 14,
+    gridTemplateColumns: "repeat(auto-fit, minmax(145px, 1fr))",
+    gap: 9,
+    marginTop: 12,
+    minWidth: 0,
   },
 
   editorialOverviewCardMuted: {
-    border: "1px solid rgba(255,255,255,0.06)",
-    background: "rgba(255,255,255,0.03)",
-    borderRadius: 14,
-    padding: 12,
+    border: "1px solid rgba(255,255,255,0.055)",
+    background: "rgba(255,255,255,0.026)",
+    borderRadius: 13,
+    padding: 10,
+    minWidth: 0,
   },
 
   editorialOverviewLabel: {
-    fontSize: 12,
-    opacity: 0.7,
+    fontSize: 11,
+    opacity: 0.68,
     fontWeight: 800,
+    lineHeight: 1.25,
   },
 
   editorialOverviewValue: {
-    marginTop: 6,
-    fontSize: 22,
+    marginTop: 5,
+    fontSize: 20,
     fontWeight: 900,
-    letterSpacing: -0.35,
+    letterSpacing: -0.32,
     lineHeight: 1,
   },
 
   scopeRow: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-    gap: 10,
-    marginTop: 14,
+    gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
+    gap: 9,
+    marginTop: 12,
+    minWidth: 0,
   },
 
   scopeCardMuted: {
-    border: "1px solid rgba(255,255,255,0.06)",
-    background: "linear-gradient(180deg, rgba(255,255,255,0.03) 0%, var(--hdud-surface-2) 100%)",
-    borderRadius: 14,
-    padding: 12,
+    border: "1px solid rgba(255,255,255,0.055)",
+    background: "linear-gradient(180deg, rgba(255,255,255,0.026) 0%, var(--hdud-surface-2) 100%)",
+    borderRadius: 13,
+    padding: 10,
+    minWidth: 0,
   },
 
   scopeLabel: {
-    fontSize: 12,
-    opacity: 0.68,
+    fontSize: 11,
+    opacity: 0.66,
     fontWeight: 800,
   },
 
   scopeValue: {
-    marginTop: 6,
-    fontSize: 15,
+    marginTop: 5,
+    fontSize: 14,
     fontWeight: 900,
-    letterSpacing: -0.2,
+    letterSpacing: -0.18,
+    lineHeight: 1.2,
   },
 
   filterWrap: {
     display: "flex",
-    gap: 8,
+    gap: 7,
     flexWrap: "wrap",
-    marginTop: 14,
+    marginTop: 12,
+    minWidth: 0,
   },
 
   chipMuted: {
-    border: "1px solid rgba(255,255,255,0.06)",
+    border: "1px solid rgba(255,255,255,0.055)",
     background: "rgba(255,255,255,0.03)",
     color: "var(--hdud-text)",
-    padding: "8px 11px",
+    padding: "7px 10px",
     borderRadius: 999,
     cursor: "pointer",
     fontWeight: 900,
-    fontSize: 12,
+    fontSize: 11,
     display: "inline-flex",
-    gap: 8,
+    gap: 7,
     alignItems: "center",
     opacity: 0.82,
+    maxWidth: "100%",
   },
 
   chipMutedActive: {
     opacity: 1,
-    outline: "2px solid rgba(99,102,241,0.32)",
-    background: "rgba(99,102,241,0.07)",
+    outline: "2px solid rgba(99,102,241,0.26)",
+    background: "rgba(99,102,241,0.065)",
   },
 
   chipCount: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: 900,
-    padding: "2px 8px",
+    padding: "2px 7px",
     borderRadius: 999,
-    border: "1px solid rgba(255,255,255,0.08)",
+    border: "1px solid rgba(255,255,255,0.075)",
     background: "transparent",
     opacity: 0.9,
-    minWidth: 28,
+    minWidth: 26,
     textAlign: "center",
   },
 
   searchPanelMuted: {
-    marginTop: 14,
-    border: "1px solid rgba(255,255,255,0.06)",
-    background: "rgba(255,255,255,0.03)",
-    borderRadius: 16,
-    padding: 12,
+    marginTop: 12,
+    border: "1px solid rgba(255,255,255,0.055)",
+    background: "rgba(255,255,255,0.026)",
+    borderRadius: 14,
+    padding: 11,
+    minWidth: 0,
   },
 
   searchRow: {
     display: "flex",
-    gap: 12,
+    gap: 10,
     alignItems: "flex-end",
     flexWrap: "wrap",
+    minWidth: 0,
   },
 
   labelTop: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: 900,
-    opacity: 0.82,
-    marginBottom: 6,
+    opacity: 0.8,
+    marginBottom: 5,
   },
 
   inputMuted: {
     width: "100%",
-    border: "1px solid rgba(255,255,255,0.06)",
-    background: "rgba(255,255,255,0.04)",
+    border: "1px solid rgba(255,255,255,0.055)",
+    background: "rgba(255,255,255,0.035)",
     color: "var(--hdud-text)",
-    borderRadius: 12,
-    padding: "11px 13px",
-    fontSize: 13,
+    borderRadius: 11,
+    padding: "10px 12px",
+    fontSize: 12,
     outline: "none",
+    minWidth: 0,
+    boxSizing: "border-box",
   },
 
   btnPrimary: {
-    border: "1px solid rgba(99,102,241,0.22)",
-    background: "linear-gradient(180deg, rgba(99,102,241,0.22) 0%, rgba(99,102,241,0.13) 100%)",
+    border: "1px solid rgba(99,102,241,0.20)",
+    background: "linear-gradient(180deg, rgba(99,102,241,0.20) 0%, rgba(99,102,241,0.11) 100%)",
     color: "var(--hdud-text)",
-    padding: "9px 13px",
-    borderRadius: 12,
+    padding: "8px 12px",
+    borderRadius: 11,
     cursor: "pointer",
     fontWeight: 900,
-    boxShadow: "0 12px 24px rgba(99,102,241,0.10)",
+    boxShadow: "0 9px 18px rgba(99,102,241,0.08)",
+    whiteSpace: "nowrap",
   },
 
   btnPrimarySoft: {
-    border: "1px solid rgba(99,102,241,0.14)",
-    background: "rgba(99,102,241,0.08)",
+    border: "1px solid rgba(99,102,241,0.12)",
+    background: "rgba(99,102,241,0.07)",
     color: "var(--hdud-text)",
-    padding: "9px 13px",
-    borderRadius: 12,
+    padding: "8px 12px",
+    borderRadius: 11,
     cursor: "pointer",
     fontWeight: 900,
+    whiteSpace: "nowrap",
   },
 
   btnDisabled: {
@@ -1585,52 +1629,57 @@ const styles: Record<string, React.CSSProperties> = {
   },
 
   btnGhost: {
-    border: "1px solid rgba(255,255,255,0.08)",
+    border: "1px solid rgba(255,255,255,0.07)",
     background: "transparent",
     color: "var(--hdud-text)",
-    padding: "8px 11px",
+    padding: "7px 10px",
     borderRadius: 999,
     cursor: "pointer",
     fontWeight: 800,
-    fontSize: 12,
-    opacity: 0.82,
+    fontSize: 11,
+    opacity: 0.8,
+    whiteSpace: "nowrap",
   },
 
   warnBoxMuted: {
-    marginTop: 14,
-    border: "1px dashed rgba(255,255,255,0.08)",
-    background: "rgba(255,255,255,0.03)",
+    marginTop: 12,
+    border: "1px dashed rgba(255,255,255,0.075)",
+    background: "rgba(255,255,255,0.026)",
     borderRadius: 12,
-    padding: 12,
-    fontSize: 12,
-    opacity: 0.88,
+    padding: 11,
+    fontSize: 11,
+    opacity: 0.86,
   },
 
   errorBox: {
-    marginTop: 14,
-    border: "1px solid rgba(255,0,80,0.22)",
-    background: "rgba(255,0,80,0.10)",
-    borderRadius: 16,
-    padding: 14,
-  },
-
-  infoBox: {
-    marginTop: 14,
-    border: "1px dashed rgba(255,255,255,0.10)",
-    background: "rgba(255,255,255,0.04)",
-    borderRadius: 16,
-    padding: 14,
-    fontSize: 12,
-    opacity: 0.92,
-  },
-
-  footerNote: {
-    marginTop: 16,
-    border: "1px dashed rgba(255,255,255,0.10)",
-    background: "rgba(255,255,255,0.04)",
+    marginTop: 12,
+    border: "1px solid rgba(255,0,80,0.20)",
+    background: "rgba(255,0,80,0.085)",
     borderRadius: 14,
     padding: 12,
     fontSize: 12,
-    opacity: 0.78,
+  },
+
+  infoBox: {
+    marginTop: 12,
+    border: "1px dashed rgba(255,255,255,0.09)",
+    background: "rgba(255,255,255,0.035)",
+    borderRadius: 14,
+    padding: 12,
+    fontSize: 12,
+    opacity: 0.9,
+  },
+
+  footerNote: {
+    marginTop: 12,
+    border: "1px dashed rgba(255,255,255,0.09)",
+    background: "rgba(255,255,255,0.035)",
+    borderRadius: 13,
+    padding: 11,
+    fontSize: 11,
+    lineHeight: 1.42,
+    opacity: 0.76,
   },
 };
+
+

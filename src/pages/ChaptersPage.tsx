@@ -144,15 +144,23 @@ function normalizeAiSuggestion(raw: any): AiChapterSuggestion | null {
         : null,
     data: {
       chapter_title_suggestion:
-        data.chapter_title_suggestion != null ? String(data.chapter_title_suggestion) : null,
-      chapter_summary: data.chapter_summary != null ? String(data.chapter_summary) : null,
-      themes: Array.isArray(data.themes) ? data.themes.map((x: any) => String(x)) : [],
-      sections: Array.isArray(data.sections) ? data.sections.map((x: any) => String(x)) : [],
+        data.chapter_title_suggestion != null
+          ? String(data.chapter_title_suggestion)
+          : null,
+      chapter_summary:
+        data.chapter_summary != null ? String(data.chapter_summary) : null,
+      themes: Array.isArray(data.themes)
+        ? data.themes.map((x: any) => String(x))
+        : [],
+      sections: Array.isArray(data.sections)
+        ? data.sections.map((x: any) => String(x))
+        : [],
       emotional_arc: Array.isArray(data.emotional_arc)
         ? data.emotional_arc.map((x: any) => String(x))
         : [],
       confidence_score:
-        data.confidence_score != null && Number.isFinite(Number(data.confidence_score))
+        data.confidence_score != null &&
+        Number.isFinite(Number(data.confidence_score))
           ? Number(data.confidence_score)
           : null,
     },
@@ -160,32 +168,40 @@ function normalizeAiSuggestion(raw: any): AiChapterSuggestion | null {
       suggestion_status:
         meta.suggestion_status != null ? String(meta.suggestion_status) : null,
       source_memory_count:
-        meta.source_memory_count != null && Number.isFinite(Number(meta.source_memory_count))
+        meta.source_memory_count != null &&
+        Number.isFinite(Number(meta.source_memory_count))
           ? Number(meta.source_memory_count)
           : null,
       source_snapshot: meta.source_snapshot ?? null,
       provider: meta.provider != null ? String(meta.provider) : null,
       model: meta.model != null ? String(meta.model) : null,
-      prompt_version: meta.prompt_version != null ? String(meta.prompt_version) : null,
+      prompt_version:
+        meta.prompt_version != null ? String(meta.prompt_version) : null,
       tokens_input:
         meta.tokens_input != null && Number.isFinite(Number(meta.tokens_input))
           ? Number(meta.tokens_input)
           : null,
       tokens_output:
-        meta.tokens_output != null && Number.isFinite(Number(meta.tokens_output))
+        meta.tokens_output != null &&
+        Number.isFinite(Number(meta.tokens_output))
           ? Number(meta.tokens_output)
           : null,
       created_at: meta.created_at != null ? String(meta.created_at) : null,
       applied_at: meta.applied_at != null ? String(meta.applied_at) : null,
-      discarded_at: meta.discarded_at != null ? String(meta.discarded_at) : null,
-      generated_at: meta.generated_at != null ? String(meta.generated_at) : null,
+      discarded_at:
+        meta.discarded_at != null ? String(meta.discarded_at) : null,
+      generated_at:
+        meta.generated_at != null ? String(meta.generated_at) : null,
     },
   };
 }
 
 function consumeDashboardDraft(): DashboardChapterDraft | null {
   try {
-    const keys = [HDUD_GARDEN_CHAPTER_DRAFT_KEY, HDUD_DASHBOARD_CHAPTER_DRAFT_KEY];
+    const keys = [
+      HDUD_GARDEN_CHAPTER_DRAFT_KEY,
+      HDUD_DASHBOARD_CHAPTER_DRAFT_KEY,
+    ];
 
     let raw: string | null = null;
     let usedKey: string | null = null;
@@ -218,7 +234,10 @@ function consumeDashboardDraft(): DashboardChapterDraft | null {
                 ? Number(m.chapter_id)
                 : null,
           }))
-          .filter((m: DashboardDraftMemory) => Number.isFinite(m.memory_id) && m.memory_id > 0)
+          .filter(
+            (m: DashboardDraftMemory) =>
+              Number.isFinite(m.memory_id) && m.memory_id > 0,
+          )
       : [];
 
     const source =
@@ -228,9 +247,12 @@ function consumeDashboardDraft(): DashboardChapterDraft | null {
 
     return {
       source,
-      created_at: parsed?.created_at ? String(parsed.created_at) : new Date().toISOString(),
+      created_at: parsed?.created_at
+        ? String(parsed.created_at)
+        : new Date().toISOString(),
       title: String(parsed?.title ?? "").trim() || DEFAULT_NEW_TITLE,
-      description: String(parsed?.description ?? "").trim() || DEFAULT_NEW_DESCRIPTION,
+      description:
+        String(parsed?.description ?? "").trim() || DEFAULT_NEW_DESCRIPTION,
       body: String(parsed?.body ?? ""),
       memoryIds:
         Array.isArray(parsed?.memoryIds) && parsed.memoryIds.length
@@ -270,7 +292,9 @@ export default function ChaptersPage() {
 
   const [hoverId, setHoverId] = useState<number | null>(null);
 
-  const [selectedChapterId, setSelectedChapterId] = useState<number | null>(null);
+  const [selectedChapterId, setSelectedChapterId] = useState<number | null>(
+    null,
+  );
   const [openChapterId, setOpenChapterId] = useState<number | null>(null);
 
   const [isNewUnsaved, setIsNewUnsaved] = useState<boolean>(false);
@@ -293,14 +317,18 @@ export default function ChaptersPage() {
 
   const didFocusTitle = useRef(false);
 
-  const pendingOpenChapterIdRef = useRef<number | null>(consumeOpenChapterHint());
+  const pendingOpenChapterIdRef = useRef<number | null>(
+    consumeOpenChapterHint(),
+  );
 
   const listSeqRef = useRef(0);
   const detailSeqRef = useRef(0);
 
   const snapshotRef = useRef<Snapshot | null>(null);
 
-  const [chapterMemories, setChapterMemories] = useState<ChapterMemoryItem[]>([]);
+  const [chapterMemories, setChapterMemories] = useState<ChapterMemoryItem[]>(
+    [],
+  );
   const [loadingMemories, setLoadingMemories] = useState(false);
 
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -308,18 +336,23 @@ export default function ChaptersPage() {
   const [pickerLoading, setPickerLoading] = useState(false);
   const [pickerItems, setPickerItems] = useState<ChapterMemoryItem[]>([]);
 
-  const [linkedElsewhereMap, setLinkedElsewhereMap] = useState<Record<number, number>>({});
+  const [linkedElsewhereMap, setLinkedElsewhereMap] = useState<
+    Record<number, number>
+  >({});
   const [moveLink, setMoveLink] = useState<MoveLinkState>(null);
 
-  const [aiSuggestion, setAiSuggestion] = useState<AiChapterSuggestion | null>(null);
+  const [aiSuggestion, setAiSuggestion] = useState<AiChapterSuggestion | null>(
+    null,
+  );
   const [aiLoading, setAiLoading] = useState(false);
   const [aiLoadedOnce, setAiLoadedOnce] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
-  const [aiApplyingScope, setAiApplyingScope] = useState<ApplyScope | null>(null);
+  const [aiApplyingScope, setAiApplyingScope] = useState<ApplyScope | null>(
+    null,
+  );
 
-  const [pendingDashboardDraftMemories, setPendingDashboardDraftMemories] = useState<
-    DashboardDraftMemory[]
-  >([]);
+  const [pendingDashboardDraftMemories, setPendingDashboardDraftMemories] =
+    useState<DashboardDraftMemory[]>([]);
 
   const isDirty = useMemo(() => {
     if (loading || saving) return false;
@@ -334,7 +367,12 @@ export default function ChaptersPage() {
     };
     const b = normSnap(snap);
 
-    return a.title !== b.title || a.description !== b.description || a.body !== b.body || a.status !== b.status;
+    return (
+      a.title !== b.title ||
+      a.description !== b.description ||
+      a.body !== b.body ||
+      a.status !== b.status
+    );
   }, [title, description, body, status, loading, saving]);
 
   const dirtyInfo = useMemo(() => {
@@ -361,9 +399,14 @@ export default function ChaptersPage() {
         "linear-gradient(180deg, rgba(255,255,255,0.98) 0%, rgba(250,248,242,0.98) 100%)",
       boxShadow: "0 10px 24px rgba(15,23,42,0.08)",
       padding: 20,
+      width: "100%",
+      maxWidth: "100%",
+      minWidth: 0,
+      boxSizing: "border-box",
       overflow: "hidden",
+      overflowX: "hidden",
     }),
-    []
+    [],
   );
 
   const aiGlowStyle = useMemo<React.CSSProperties>(
@@ -374,7 +417,7 @@ export default function ChaptersPage() {
         "radial-gradient(circle at top right, rgba(34,197,94,0.08), transparent 26%), radial-gradient(circle at left center, rgba(59,130,246,0.06), transparent 24%)",
       pointerEvents: "none",
     }),
-    []
+    [],
   );
 
   const aiMutedStyle = useMemo<React.CSSProperties>(
@@ -383,7 +426,7 @@ export default function ChaptersPage() {
       fontSize: 13,
       lineHeight: 1.45,
     }),
-    []
+    [],
   );
 
   function setToastAuto(t: Toast | null, ms = 3500) {
@@ -392,7 +435,11 @@ export default function ChaptersPage() {
     if (t) toastTimer.current = setTimeout(() => setToast(null), ms);
   }
 
-  function setApiInfo(label: string, usedPath: string, attempts: Array<{ path: string; status: number; ok: boolean }>) {
+  function setApiInfo(
+    label: string,
+    usedPath: string,
+    attempts: Array<{ path: string; status: number; ok: boolean }>,
+  ) {
     const a = formatAttempts(attempts);
     setLastApiInfo(`${label}: ${usedPath}${a ? ` | tentativas: ${a}` : ""}`);
   }
@@ -401,7 +448,7 @@ export default function ChaptersPage() {
     if (!isDirty) return true;
     try {
       return window.confirm(
-        `Você tem alterações não salvas.\n\nAção: ${actionLabel}\n\nSe continuar, você pode perder o que digitou.\n\nContinuar mesmo assim?`
+        `Você tem alterações não salvas.\n\nAção: ${actionLabel}\n\nSe continuar, você pode perder o que digitou.\n\nContinuar mesmo assim?`,
       );
     } catch {
       return true;
@@ -411,7 +458,10 @@ export default function ChaptersPage() {
   function needAuthGuard(): boolean {
     const t = getToken();
     if (!t) {
-      setToastAuto({ kind: "warn", msg: "Token ausente. Faça login para ver/editar capítulos." });
+      setToastAuto({
+        kind: "warn",
+        msg: "Token ausente. Faça login para ver/editar capítulos.",
+      });
       return true;
     }
 
@@ -420,7 +470,10 @@ export default function ChaptersPage() {
     const n = Number(a);
 
     if (!(Number.isFinite(n) && n > 0)) {
-      setToastAuto({ kind: "warn", msg: "Não consegui identificar author_id no token. Refaça login." });
+      setToastAuto({
+        kind: "warn",
+        msg: "Não consegui identificar author_id no token. Refaça login.",
+      });
       return true;
     }
 
@@ -468,7 +521,11 @@ export default function ChaptersPage() {
     resetAiSuggestionState();
   }
 
-  function openLocalNewDraft(preset?: { title: string; description?: string | null; body?: string | null }) {
+  function openLocalNewDraft(preset?: {
+    title: string;
+    description?: string | null;
+    body?: string | null;
+  }) {
     if (!confirmIfDirty("Criar novo capítulo")) return;
 
     setSelectedChapterId(null);
@@ -476,7 +533,9 @@ export default function ChaptersPage() {
     setIsNewUnsaved(true);
 
     const nextTitle = preset?.title ?? DEFAULT_NEW_TITLE;
-    const nextDescription = String(preset?.description ?? DEFAULT_NEW_DESCRIPTION);
+    const nextDescription = String(
+      preset?.description ?? DEFAULT_NEW_DESCRIPTION,
+    );
     const nextBody = String(preset?.body ?? "");
 
     setTitle(nextTitle);
@@ -523,7 +582,7 @@ export default function ChaptersPage() {
             ? "Draft colhido do Jardim. Revise, edite e salve apenas se gostar."
             : "Prévia editorial carregada. Revise, edite e salve apenas se gostar.",
       },
-      4200
+      4200,
     );
   }
 
@@ -543,9 +602,12 @@ export default function ChaptersPage() {
     for (const memory of pendingDashboardDraftMemories) {
       const result = await tryMany<any>([
         () =>
-          apiRequest<any>(`/api/chapters/${chapterId}/memories/${memory.memory_id}`, {
-            method: "POST",
-          }),
+          apiRequest<any>(
+            `/api/chapters/${chapterId}/memories/${memory.memory_id}`,
+            {
+              method: "POST",
+            },
+          ),
       ]);
 
       if (result.ok) {
@@ -563,7 +625,7 @@ export default function ChaptersPage() {
       const hint = result.status ? `HTTP ${result.status}` : "erro";
       const msg = extractErrMsg(result.data);
       throw new Error(
-        `Falha ao vincular memória ${memory.memory_id} ao capítulo (${hint})${msg ? ` — ${msg}` : ""}.`
+        `Falha ao vincular memória ${memory.memory_id} ao capítulo (${hint})${msg ? ` — ${msg}` : ""}.`,
       );
     }
 
@@ -584,10 +646,17 @@ export default function ChaptersPage() {
 
     try {
       const result = await tryMany<any>([
-        () => apiRequest<any>(`/api/chapters/${chapterId}/suggestions/latest`, { method: "GET" }),
+        () =>
+          apiRequest<any>(`/api/chapters/${chapterId}/suggestions/latest`, {
+            method: "GET",
+          }),
       ]);
 
-      setApiInfo("AI_SUGGESTION_LATEST", result.usedPath || "—", result.attempts);
+      setApiInfo(
+        "AI_SUGGESTION_LATEST",
+        result.usedPath || "—",
+        result.attempts,
+      );
 
       if (!result.ok || !result.data) {
         if (result.status === 404) {
@@ -601,7 +670,9 @@ export default function ChaptersPage() {
         const msg = extractErrMsg(result.data);
         setAiSuggestion(null);
         setAiLoadedOnce(true);
-        setAiError(`Não consegui carregar a última sugestão (${hint})${msg ? ` — ${msg}` : ""}.`);
+        setAiError(
+          `Não consegui carregar a última sugestão (${hint})${msg ? ` — ${msg}` : ""}.`,
+        );
         return;
       }
 
@@ -617,7 +688,10 @@ export default function ChaptersPage() {
   async function suggestChapterWithAi(regenerate = false) {
     if (needAuthGuard()) return;
     if (isNewUnsaved || !openChapterId) {
-      setToastAuto({ kind: "warn", msg: "Salve/crie o capítulo primeiro para usar a sugestão com IA." });
+      setToastAuto({
+        kind: "warn",
+        msg: "Salve/crie o capítulo primeiro para usar a sugestão com IA.",
+      });
       return;
     }
 
@@ -664,7 +738,9 @@ export default function ChaptersPage() {
 
       setToastAuto({
         kind: "ok",
-        msg: regenerate ? "Sugestão editorial regenerada." : "Sugestão editorial gerada com IA.",
+        msg: regenerate
+          ? "Sugestão editorial regenerada."
+          : "Sugestão editorial gerada com IA.",
       });
     } finally {
       setAiLoading(false);
@@ -674,13 +750,19 @@ export default function ChaptersPage() {
   async function applyAiSuggestion(scope: ApplyScope) {
     if (needAuthGuard()) return;
     if (isNewUnsaved || !openChapterId) {
-      setToastAuto({ kind: "warn", msg: "Salve/crie o capítulo primeiro para aplicar a sugestão." });
+      setToastAuto({
+        kind: "warn",
+        msg: "Salve/crie o capítulo primeiro para aplicar a sugestão.",
+      });
       return;
     }
 
     const suggestionId = Number(aiSuggestion?.suggestion_id ?? 0);
     if (!Number.isFinite(suggestionId) || suggestionId <= 0) {
-      setToastAuto({ kind: "warn", msg: "Nenhuma sugestão válida encontrada para aplicar." });
+      setToastAuto({
+        kind: "warn",
+        msg: "Nenhuma sugestão válida encontrada para aplicar.",
+      });
       return;
     }
 
@@ -696,10 +778,13 @@ export default function ChaptersPage() {
 
       const result = await tryMany<AiApplyResponse | any>([
         () =>
-          apiRequest<any>(`/api/chapters/${openChapterId}/suggestions/${suggestionId}/apply`, {
-            method: "POST",
-            body: JSON.stringify(payload),
-          }),
+          apiRequest<any>(
+            `/api/chapters/${openChapterId}/suggestions/${suggestionId}/apply`,
+            {
+              method: "POST",
+              body: JSON.stringify(payload),
+            },
+          ),
       ]);
 
       setApiInfo("AI_APPLY", result.usedPath || "—", result.attempts);
@@ -733,7 +818,10 @@ export default function ChaptersPage() {
         });
       }
 
-      if (response?.chapter_version_id != null && Number.isFinite(Number(response.chapter_version_id))) {
+      if (
+        response?.chapter_version_id != null &&
+        Number.isFinite(Number(response.chapter_version_id))
+      ) {
         setVersionLabel(`v${Number(response.chapter_version_id)}`);
       }
 
@@ -745,15 +833,22 @@ export default function ChaptersPage() {
             ...prev.meta,
             suggestion_status:
               response?.suggestion?.suggestion_status ??
-              (response?.applied ? "applied" : prev.meta?.suggestion_status ?? null),
+              (response?.applied
+                ? "applied"
+                : (prev.meta?.suggestion_status ?? null)),
             applied_at:
               response?.suggestion?.applied_at ??
-              (response?.applied ? new Date().toISOString() : prev.meta?.applied_at ?? null),
+              (response?.applied
+                ? new Date().toISOString()
+                : (prev.meta?.applied_at ?? null)),
           },
         };
       });
 
-      if (response?.applied === false && response?.code === "NO_CHANGES_TO_APPLY") {
+      if (
+        response?.applied === false &&
+        response?.code === "NO_CHANGES_TO_APPLY"
+      ) {
         setToastAuto({
           kind: "warn",
           msg: "Nada novo para aplicar. O capítulo já está alinhado com essa sugestão.",
@@ -763,14 +858,16 @@ export default function ChaptersPage() {
           scope === "title"
             ? "Título aplicado com sucesso."
             : scope === "summary"
-            ? "Resumo aplicado com sucesso."
-            : "Título e resumo aplicados com sucesso.";
+              ? "Resumo aplicado com sucesso."
+              : "Título e resumo aplicados com sucesso.";
 
         setToastAuto({ kind: "ok", msg: label });
       } else {
         setToastAuto({
           kind: "warn",
-          msg: response?.message || "A operação foi concluída, mas não houve alteração editorial.",
+          msg:
+            response?.message ||
+            "A operação foi concluída, mas não houve alteração editorial.",
         });
       }
 
@@ -804,11 +901,14 @@ export default function ChaptersPage() {
           result.status === 401
             ? "401 (token expirado). Faça login novamente."
             : result.status === 404
-            ? "404 (rota não existe no backend)."
-            : `HTTP ${result.status || "erro"}`;
+              ? "404 (rota não existe no backend)."
+              : `HTTP ${result.status || "erro"}`;
 
         const msg = extractErrMsg(result.data);
-        setToastAuto({ kind: "err", msg: `Falha ao carregar capítulos (${hint})${msg ? ` — ${msg}` : ""}.` });
+        setToastAuto({
+          kind: "err",
+          msg: `Falha ao carregar capítulos (${hint})${msg ? ` — ${msg}` : ""}.`,
+        });
         return;
       }
 
@@ -823,11 +923,16 @@ export default function ChaptersPage() {
             x.current_version_id != null
               ? Number(x.current_version_id)
               : x.currentVersionId != null
-              ? Number(x.currentVersionId)
-              : null,
+                ? Number(x.currentVersionId)
+                : null,
           created_at: String(x.created_at ?? x.createdAt ?? ""),
           updated_at: String(x.updated_at ?? x.updatedAt ?? ""),
-          published_at: x.published_at != null ? String(x.published_at) : x.publishedAt != null ? String(x.publishedAt) : null,
+          published_at:
+            x.published_at != null
+              ? String(x.published_at)
+              : x.publishedAt != null
+                ? String(x.publishedAt)
+                : null,
         }))
         .filter((x) => Number.isFinite(x.chapter_id) && x.chapter_id > 0);
 
@@ -838,7 +943,10 @@ export default function ChaptersPage() {
         const exists = normalized.some((c) => c.chapter_id === pending);
         if (exists) {
           if (!confirmIfDirty("Abrir capítulo vindo da Timeline")) {
-            setToastAuto({ kind: "warn", msg: "Você está com alterações não salvas. Salve antes de abrir outro capítulo." });
+            setToastAuto({
+              kind: "warn",
+              msg: "Você está com alterações não salvas. Salve antes de abrir outro capítulo.",
+            });
             pendingOpenChapterIdRef.current = null;
             return;
           }
@@ -859,24 +967,38 @@ export default function ChaptersPage() {
     setLoadingMemories(true);
     try {
       const result = await tryMany<ApiChapterMemoriesResponse | any>([
-        () => apiRequest<any>(`/api/chapters/${chapterId}/memories`, { method: "GET" }),
+        () =>
+          apiRequest<any>(`/api/chapters/${chapterId}/memories`, {
+            method: "GET",
+          }),
       ]);
 
       setApiInfo("CHAPTER_MEMORIES", result.usedPath || "—", result.attempts);
 
       if (!result.ok || !result.data) {
         const hint =
-          result.status === 401 ? "401" : result.status === 404 ? "404" : result.status ? `HTTP ${result.status}` : "erro";
+          result.status === 401
+            ? "401"
+            : result.status === 404
+              ? "404"
+              : result.status
+                ? `HTTP ${result.status}`
+                : "erro";
         const msg = extractErrMsg(result.data);
         setToastAuto(
-          { kind: "warn", msg: `Não consegui carregar as memórias vinculadas deste capítulo (${hint})${msg ? ` — ${msg}` : ""}.` },
-          3200
+          {
+            kind: "warn",
+            msg: `Não consegui carregar as memórias vinculadas deste capítulo (${hint})${msg ? ` — ${msg}` : ""}.`,
+          },
+          3200,
         );
         setChapterMemories([]);
         return;
       }
 
-      const rawItems = Array.isArray((result.data as any).items) ? (result.data as any).items : [];
+      const rawItems = Array.isArray((result.data as any).items)
+        ? (result.data as any).items
+        : [];
       const normalized: ChapterMemoryItem[] = rawItems
         .map((m: any) => ({
           memory_id: Number(m.memory_id ?? m.id),
@@ -884,11 +1006,15 @@ export default function ChaptersPage() {
           title: m.title ?? null,
           content: m.content ?? null,
           created_at: m.created_at ?? null,
-          version_number: m.version_number != null ? Number(m.version_number) : null,
+          version_number:
+            m.version_number != null ? Number(m.version_number) : null,
           phase_id: m.phase_id != null ? Number(m.phase_id) : null,
           life_phase: m.life_phase ?? null,
           phase_name: m.phase_name ?? null,
-          sort_order: m.sort_order != null && Number.isFinite(Number(m.sort_order)) ? Number(m.sort_order) : null,
+          sort_order:
+            m.sort_order != null && Number.isFinite(Number(m.sort_order))
+              ? Number(m.sort_order)
+              : null,
           linked_at: m.linked_at ?? m.linkedAt ?? null,
         }))
         .filter((x) => Number.isFinite(x.memory_id) && x.memory_id > 0);
@@ -909,7 +1035,10 @@ export default function ChaptersPage() {
     try {
       const result = await tryMany<ApiChapterDetail | any>([
         () => apiRequest<any>(`/api/chapters/${chapterId}`, { method: "GET" }),
-        () => apiRequest<any>(`/api/chapters/detail/${chapterId}`, { method: "GET" }),
+        () =>
+          apiRequest<any>(`/api/chapters/detail/${chapterId}`, {
+            method: "GET",
+          }),
       ]);
 
       if (seq !== detailSeqRef.current) return;
@@ -918,15 +1047,25 @@ export default function ChaptersPage() {
 
       if (!result.ok || !result.data) {
         const hint =
-          result.status === 401 ? "401 (token expirado)." : result.status === 404 ? "404 (não encontrado)." : `HTTP ${result.status || "erro"}`;
+          result.status === 401
+            ? "401 (token expirado)."
+            : result.status === 404
+              ? "404 (não encontrado)."
+              : `HTTP ${result.status || "erro"}`;
         const msg = extractErrMsg(result.data);
-        setToastAuto({ kind: "err", msg: `Falha ao abrir capítulo (${hint})${msg ? ` — ${msg}` : ""}.` });
+        setToastAuto({
+          kind: "err",
+          msg: `Falha ao abrir capítulo (${hint})${msg ? ` — ${msg}` : ""}.`,
+        });
         return;
       }
 
       const d = unwrapDetail(result.data);
       if (!d) {
-        setToastAuto({ kind: "err", msg: "Resposta inválida ao abrir capítulo." });
+        setToastAuto({
+          kind: "err",
+          msg: "Resposta inválida ao abrir capítulo.",
+        });
         return;
       }
 
@@ -951,16 +1090,22 @@ export default function ChaptersPage() {
       const st = toStatus((d as any).status);
       setStatus(st);
 
-      setCreatedAt(formatDateBR((d as any).created_at ?? (d as any).createdAt ?? null));
-      setUpdatedAt(formatDateBR((d as any).updated_at ?? (d as any).updatedAt ?? null));
-      setPublishedAt(formatDateBR((d as any).published_at ?? (d as any).publishedAt ?? null));
+      setCreatedAt(
+        formatDateBR((d as any).created_at ?? (d as any).createdAt ?? null),
+      );
+      setUpdatedAt(
+        formatDateBR((d as any).updated_at ?? (d as any).updatedAt ?? null),
+      );
+      setPublishedAt(
+        formatDateBR((d as any).published_at ?? (d as any).publishedAt ?? null),
+      );
 
       const curVer =
         (d as any).current_version_id != null
           ? Number((d as any).current_version_id)
           : (d as any).currentVersionId != null
-          ? Number((d as any).currentVersionId)
-          : null;
+            ? Number((d as any).currentVersionId)
+            : null;
 
       setVersionLabel(curVer ? `v${curVer}` : "v1");
 
@@ -981,7 +1126,12 @@ export default function ChaptersPage() {
     }
   }
 
-  async function createOnServer(payload: { title: string; description: string | null; body: string; status: ChapterStatus }) {
+  async function createOnServer(payload: {
+    title: string;
+    description: string | null;
+    body: string;
+    status: ChapterStatus;
+  }) {
     if (needAuthGuard()) return null;
 
     const postPayload: any = {
@@ -992,7 +1142,11 @@ export default function ChaptersPage() {
     };
 
     const result = await tryMany<any>([
-      () => apiRequest<any>("/api/chapters", { method: "POST", body: JSON.stringify(postPayload) }),
+      () =>
+        apiRequest<any>("/api/chapters", {
+          method: "POST",
+          body: JSON.stringify(postPayload),
+        }),
     ]);
 
     setApiInfo("CREATE", result.usedPath || "—", result.attempts);
@@ -1002,11 +1156,14 @@ export default function ChaptersPage() {
         result.status === 401
           ? "401 (token expirado). Faça login novamente."
           : result.status === 404
-          ? "404 (rota de criação não existe no backend)."
-          : `HTTP ${result.status || "erro"}`;
+            ? "404 (rota de criação não existe no backend)."
+            : `HTTP ${result.status || "erro"}`;
 
       const msg = extractErrMsg(result.data);
-      setToastAuto({ kind: "err", msg: `Erro ao criar capítulo (${hint})${msg ? ` — ${msg}` : ""}.` });
+      setToastAuto({
+        kind: "err",
+        msg: `Erro ao criar capítulo (${hint})${msg ? ` — ${msg}` : ""}.`,
+      });
       return null;
     }
 
@@ -1021,7 +1178,10 @@ export default function ChaptersPage() {
     return Number.isFinite(cid) && cid > 0 ? cid : null;
   }
 
-  async function saveExistingViaPut(chapterId: number, targetStatusAfterSave?: ChapterStatus) {
+  async function saveExistingViaPut(
+    chapterId: number,
+    targetStatusAfterSave?: ChapterStatus,
+  ) {
     const payload: any = {
       title: safeTrimOrNull(title) ?? "",
       description: safeTrimOrNull(description),
@@ -1029,16 +1189,27 @@ export default function ChaptersPage() {
     };
 
     const result = await tryMany<any>([
-      () => apiRequest<any>(`/api/chapters/${chapterId}`, { method: "PUT", body: JSON.stringify(payload) }),
+      () =>
+        apiRequest<any>(`/api/chapters/${chapterId}`, {
+          method: "PUT",
+          body: JSON.stringify(payload),
+        }),
     ]);
 
     setApiInfo("SAVE", result.usedPath || "—", result.attempts);
 
     if (!result.ok) {
       const hint =
-        result.status === 401 ? "401 (token expirado)." : result.status === 404 ? "404 (rota não existe)." : `HTTP ${result.status || "erro"}`;
+        result.status === 401
+          ? "401 (token expirado)."
+          : result.status === 404
+            ? "404 (rota não existe)."
+            : `HTTP ${result.status || "erro"}`;
       const msg = extractErrMsg(result.data);
-      setToastAuto({ kind: "err", msg: `Falha ao salvar (${hint})${msg ? ` — ${msg}` : ""}.` });
+      setToastAuto({
+        kind: "err",
+        msg: `Falha ao salvar (${hint})${msg ? ` — ${msg}` : ""}.`,
+      });
       return false;
     }
 
@@ -1055,16 +1226,26 @@ export default function ChaptersPage() {
 
   async function publishExisting(chapterId: number) {
     const result = await tryMany<any>([
-      () => apiRequest<any>(`/api/chapters/${chapterId}/publish`, { method: "POST" }),
+      () =>
+        apiRequest<any>(`/api/chapters/${chapterId}/publish`, {
+          method: "POST",
+        }),
     ]);
 
     setApiInfo("PUBLISH", result.usedPath || "—", result.attempts);
 
     if (!result.ok) {
       const hint =
-        result.status === 401 ? "401 (token expirado)." : result.status === 404 ? "404 (rota não existe)." : `HTTP ${result.status || "erro"}`;
+        result.status === 401
+          ? "401 (token expirado)."
+          : result.status === 404
+            ? "404 (rota não existe)."
+            : `HTTP ${result.status || "erro"}`;
       const msg = extractErrMsg(result.data);
-      setToastAuto({ kind: "err", msg: `Falha ao publicar (${hint})${msg ? ` — ${msg}` : ""}.` });
+      setToastAuto({
+        kind: "err",
+        msg: `Falha ao publicar (${hint})${msg ? ` — ${msg}` : ""}.`,
+      });
       return false;
     }
 
@@ -1083,16 +1264,26 @@ export default function ChaptersPage() {
 
   async function unpublishExisting(chapterId: number) {
     const result = await tryMany<any>([
-      () => apiRequest<any>(`/api/chapters/${chapterId}/unpublish`, { method: "POST" }),
+      () =>
+        apiRequest<any>(`/api/chapters/${chapterId}/unpublish`, {
+          method: "POST",
+        }),
     ]);
 
     setApiInfo("UNPUBLISH", result.usedPath || "—", result.attempts);
 
     if (!result.ok) {
       const hint =
-        result.status === 401 ? "401 (token expirado)." : result.status === 404 ? "404 (rota não existe)." : `HTTP ${result.status || "erro"}`;
+        result.status === 401
+          ? "401 (token expirado)."
+          : result.status === 404
+            ? "404 (rota não existe)."
+            : `HTTP ${result.status || "erro"}`;
       const msg = extractErrMsg(result.data);
-      setToastAuto({ kind: "err", msg: `Falha ao despublicar (${hint})${msg ? ` — ${msg}` : ""}.` });
+      setToastAuto({
+        kind: "err",
+        msg: `Falha ao despublicar (${hint})${msg ? ` — ${msg}` : ""}.`,
+      });
       return false;
     }
 
@@ -1144,14 +1335,17 @@ export default function ChaptersPage() {
           linkSummary.alreadyLinkedCount > 0 ||
           linkSummary.blockedCount > 0
         ) {
-          setToastAuto({
-            kind: linkSummary.blockedCount > 0 ? "warn" : "ok",
-            msg:
-              `Capítulo salvo (criado). ` +
-              `${linkSummary.linkedCount} vínculo(s) novo(s), ` +
-              `${linkSummary.alreadyLinkedCount} já existente(s), ` +
-              `${linkSummary.blockedCount} bloqueado(s).`,
-          }, 4600);
+          setToastAuto(
+            {
+              kind: linkSummary.blockedCount > 0 ? "warn" : "ok",
+              msg:
+                `Capítulo salvo (criado). ` +
+                `${linkSummary.linkedCount} vínculo(s) novo(s), ` +
+                `${linkSummary.alreadyLinkedCount} já existente(s), ` +
+                `${linkSummary.blockedCount} bloqueado(s).`,
+            },
+            4600,
+          );
         } else {
           setToastAuto({ kind: "ok", msg: "Capítulo salvo (criado)." });
         }
@@ -1220,14 +1414,17 @@ export default function ChaptersPage() {
           linkSummary.alreadyLinkedCount > 0 ||
           linkSummary.blockedCount > 0
         ) {
-          setToastAuto({
-            kind: linkSummary.blockedCount > 0 ? "warn" : "ok",
-            msg:
-              `Publicado. ` +
-              `${linkSummary.linkedCount} vínculo(s) novo(s), ` +
-              `${linkSummary.alreadyLinkedCount} já existente(s), ` +
-              `${linkSummary.blockedCount} bloqueado(s).`,
-          }, 4600);
+          setToastAuto(
+            {
+              kind: linkSummary.blockedCount > 0 ? "warn" : "ok",
+              msg:
+                `Publicado. ` +
+                `${linkSummary.linkedCount} vínculo(s) novo(s), ` +
+                `${linkSummary.alreadyLinkedCount} já existente(s), ` +
+                `${linkSummary.blockedCount} bloqueado(s).`,
+            },
+            4600,
+          );
         } else {
           setToastAuto({ kind: "ok", msg: "Publicado." });
         }
@@ -1267,7 +1464,10 @@ export default function ChaptersPage() {
     }
 
     if (isNewUnsaved || !openChapterId) {
-      setToastAuto({ kind: "warn", msg: "Este capítulo ainda não existe no banco." });
+      setToastAuto({
+        kind: "warn",
+        msg: "Este capítulo ainda não existe no banco.",
+      });
       return;
     }
 
@@ -1286,7 +1486,10 @@ export default function ChaptersPage() {
 
   async function openPicker() {
     if (isNewUnsaved || !openChapterId) {
-      setToastAuto({ kind: "warn", msg: "Salve/crie o capítulo primeiro para vincular memórias." });
+      setToastAuto({
+        kind: "warn",
+        msg: "Salve/crie o capítulo primeiro para vincular memórias.",
+      });
       return;
     }
 
@@ -1307,12 +1510,17 @@ export default function ChaptersPage() {
       if (!result.ok || !result.data) {
         const hint = result.status ? `HTTP ${result.status}` : "erro";
         const msg = extractErrMsg(result.data);
-        setToastAuto({ kind: "warn", msg: `Não consegui carregar o inventário de memórias (${hint})${msg ? ` — ${msg}` : ""}.` });
+        setToastAuto({
+          kind: "warn",
+          msg: `Não consegui carregar o inventário de memórias (${hint})${msg ? ` — ${msg}` : ""}.`,
+        });
         setPickerItems([]);
         return;
       }
 
-      const rawList = Array.isArray((result.data as any).memories) ? (result.data as any).memories : [];
+      const rawList = Array.isArray((result.data as any).memories)
+        ? (result.data as any).memories
+        : [];
       const normalized: ChapterMemoryItem[] = rawList
         .map((m: any) => ({
           memory_id: Number(m.memory_id ?? m.id),
@@ -1330,11 +1538,19 @@ export default function ChaptersPage() {
     }
   }
 
-  async function doMoveMemory(fromChapterId: number, toChapterId: number, memoryId: number) {
+  async function doMoveMemory(
+    fromChapterId: number,
+    toChapterId: number,
+    memoryId: number,
+  ) {
     setSaving(true);
     try {
       const move = await tryMany<any>([
-        () => apiRequest<any>(`/api/chapters/${toChapterId}/memories/${memoryId}/move`, { method: "POST" }),
+        () =>
+          apiRequest<any>(
+            `/api/chapters/${toChapterId}/memories/${memoryId}/move`,
+            { method: "POST" },
+          ),
       ]);
 
       setApiInfo("MOVE_MEMORY", move.usedPath || "—", move.attempts);
@@ -1377,7 +1593,11 @@ export default function ChaptersPage() {
     setSaving(true);
     try {
       const result = await tryMany<any>([
-        () => apiRequest<any>(`/api/chapters/${openChapterId}/memories/${memoryId}`, { method: "POST" }),
+        () =>
+          apiRequest<any>(
+            `/api/chapters/${openChapterId}/memories/${memoryId}`,
+            { method: "POST" },
+          ),
       ]);
 
       setApiInfo("LINK_MEMORY", result.usedPath || "—", result.attempts);
@@ -1400,7 +1620,13 @@ export default function ChaptersPage() {
           }
 
           if (fromId && fromId === openChapterId) {
-            setToastAuto({ kind: "warn", msg: "Essa memória já está vinculada a este capítulo." }, 4200);
+            setToastAuto(
+              {
+                kind: "warn",
+                msg: "Essa memória já está vinculada a este capítulo.",
+              },
+              4200,
+            );
             return;
           }
 
@@ -1409,20 +1635,29 @@ export default function ChaptersPage() {
               kind: "warn",
               msg: "Essa memória já está vinculada, mas o backend não retornou current_chapter_id (409).",
             },
-            5200
+            5200,
           );
           return;
         }
 
         const hint = result.status ? `HTTP ${result.status}` : "erro";
         const msg = extractErrMsg(result.data);
-        setToastAuto({ kind: "err", msg: `Falha ao vincular memória ao capítulo (${hint})${msg ? ` — ${msg}` : ""}.` });
+        setToastAuto({
+          kind: "err",
+          msg: `Falha ao vincular memória ao capítulo (${hint})${msg ? ` — ${msg}` : ""}.`,
+        });
         return;
       }
 
       const alreadyLinked = !!(result.data as any)?.already_linked;
       if (alreadyLinked) {
-        setToastAuto({ kind: "warn", msg: "Essa memória já está vinculada a este capítulo." }, 3200);
+        setToastAuto(
+          {
+            kind: "warn",
+            msg: "Essa memória já está vinculada a este capítulo.",
+          },
+          3200,
+        );
         return;
       }
 
@@ -1446,7 +1681,11 @@ export default function ChaptersPage() {
     setSaving(true);
     try {
       const result = await tryMany<any>([
-        () => apiRequest<any>(`/api/chapters/${openChapterId}/memories/${memoryId}`, { method: "DELETE" }),
+        () =>
+          apiRequest<any>(
+            `/api/chapters/${openChapterId}/memories/${memoryId}`,
+            { method: "DELETE" },
+          ),
       ]);
 
       setApiInfo("UNLINK_MEMORY", result.usedPath || "—", result.attempts);
@@ -1454,7 +1693,10 @@ export default function ChaptersPage() {
       if (!result.ok) {
         const hint = result.status ? `HTTP ${result.status}` : "erro";
         const msg = extractErrMsg(result.data);
-        setToastAuto({ kind: "err", msg: `Falha ao remover vínculo da memória (${hint})${msg ? ` — ${msg}` : ""}.` });
+        setToastAuto({
+          kind: "err",
+          msg: `Falha ao remover vínculo da memória (${hint})${msg ? ` — ${msg}` : ""}.`,
+        });
         return;
       }
 
@@ -1465,11 +1707,19 @@ export default function ChaptersPage() {
     }
   }
 
-  async function setMemoryOrder(chapterId: number, memoryId: number, sortOrder: number) {
+  async function setMemoryOrder(
+    chapterId: number,
+    memoryId: number,
+    sortOrder: number,
+  ) {
     const payload = { sort_order: sortOrder };
 
     const result = await tryMany<any>([
-      () => apiRequest<any>(`/api/chapters/${chapterId}/memories/${memoryId}/order`, { method: "PUT", body: JSON.stringify(payload) }),
+      () =>
+        apiRequest<any>(
+          `/api/chapters/${chapterId}/memories/${memoryId}/order`,
+          { method: "PUT", body: JSON.stringify(payload) },
+        ),
     ]);
 
     setApiInfo("ORDER_MEMORY", result.usedPath || "—", result.attempts);
@@ -1477,7 +1727,10 @@ export default function ChaptersPage() {
     if (!result.ok) {
       const hint = result.status ? `HTTP ${result.status}` : "erro";
       const msg = extractErrMsg(result.data);
-      setToastAuto({ kind: "err", msg: `Falha ao reordenar (${hint})${msg ? ` — ${msg}` : ""}.` });
+      setToastAuto({
+        kind: "err",
+        msg: `Falha ao reordenar (${hint})${msg ? ` — ${msg}` : ""}.`,
+      });
       return false;
     }
 
@@ -1541,7 +1794,7 @@ export default function ChaptersPage() {
     const label = target?.title?.trim() || `Memória #${memoryId}`;
 
     const ok = window.confirm(
-      `Remover “${label}” deste capítulo?\n\nA memória continuará existindo no acervo, apenas sairá deste capítulo.`
+      `Remover “${label}” deste capítulo?\n\nA memória continuará existindo no acervo, apenas sairá deste capítulo.`,
     );
 
     if (!ok) return;
@@ -1556,7 +1809,12 @@ export default function ChaptersPage() {
   }
 
   function renderPendingDashboardDraftCard() {
-    if (mode !== "edit" || !isNewUnsaved || !pendingDashboardDraftMemories.length) return null;
+    if (
+      mode !== "edit" ||
+      !isNewUnsaved ||
+      !pendingDashboardDraftMemories.length
+    )
+      return null;
 
     return (
       <div
@@ -1564,21 +1822,45 @@ export default function ChaptersPage() {
           marginTop: 18,
           borderRadius: 18,
           border: "1px solid rgba(15,23,42,0.08)",
-          background: "linear-gradient(180deg, rgba(255,255,255,0.98) 0%, rgba(250,248,242,0.98) 100%)",
+          background:
+            "linear-gradient(180deg, rgba(255,255,255,0.98) 0%, rgba(250,248,242,0.98) 100%)",
           boxShadow: "0 10px 24px rgba(15,23,42,0.08)",
           padding: 20,
+          width: "100%",
+          maxWidth: "100%",
+          minWidth: 0,
+          boxSizing: "border-box",
+          overflowX: "hidden",
         }}
       >
-        <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: 1.1, textTransform: "uppercase", color: "rgba(15,23,42,0.55)" }}>
+        <div
+          style={{
+            fontSize: 11,
+            fontWeight: 800,
+            letterSpacing: 1.1,
+            textTransform: "uppercase",
+            color: "rgba(15,23,42,0.55)",
+          }}
+        >
           Prévia vinda do Dashboard
         </div>
 
-        <div style={{ marginTop: 6, fontSize: 22, fontWeight: 900, lineHeight: 1.15, color: "#0f172a" }}>
+        <div
+          style={{
+            marginTop: 6,
+            fontSize: 22,
+            fontWeight: 900,
+            lineHeight: 1.15,
+            color: "#0f172a",
+          }}
+        >
           Memórias sugeridas para este rascunho
         </div>
 
         <div style={{ ...aiMutedStyle, marginTop: 8 }}>
-          Este capítulo ainda está local. Quando você salvar ou publicar, a HDUD criará o capítulo real e tentará vincular automaticamente as memórias abaixo.
+          Este capítulo ainda está local. Quando você salvar ou publicar, a HDUD
+          criará o capítulo real e tentará vincular automaticamente as memórias
+          abaixo.
         </div>
 
         <div
@@ -1617,6 +1899,7 @@ export default function ChaptersPage() {
               style={{
                 display: "grid",
                 gap: 6,
+                minWidth: 0,
                 padding: "12px 14px",
                 borderRadius: 14,
                 background: "#fffefb",
@@ -1626,11 +1909,25 @@ export default function ChaptersPage() {
               <div style={{ fontWeight: 850, color: "#0f172a" }}>
                 {m.title || `Memória #${m.memory_id}`}
               </div>
-              <div style={{ fontSize: 13, color: "rgba(15,23,42,0.72)", lineHeight: 1.45 }}>
+              <div
+                style={{
+                  fontSize: 13,
+                  color: "rgba(15,23,42,0.72)",
+                  lineHeight: 1.45,
+                }}
+              >
                 {m.preview || "Sem prévia disponível."}
               </div>
-              <div style={{ fontSize: 12, color: "rgba(15,23,42,0.58)", fontWeight: 700 }}>
-                {m.chapter_id ? `Já participa do capítulo #${m.chapter_id}` : "Ainda sem capítulo"}
+              <div
+                style={{
+                  fontSize: 12,
+                  color: "rgba(15,23,42,0.58)",
+                  fontWeight: 700,
+                }}
+              >
+                {m.chapter_id
+                  ? `Já participa do capítulo #${m.chapter_id}`
+                  : "Ainda sem capítulo"}
               </div>
             </div>
           ))}
@@ -1643,7 +1940,8 @@ export default function ChaptersPage() {
     if (mode !== "edit") return null;
 
     const hasSuggestion = !!aiSuggestion?.suggestion_id;
-    const sourceCount = aiSuggestion?.meta?.source_memory_count ?? chapterMemories.length ?? 0;
+    const sourceCount =
+      aiSuggestion?.meta?.source_memory_count ?? chapterMemories.length ?? 0;
     const confidence =
       aiSuggestion?.data?.confidence_score != null
         ? `${Math.round(Number(aiSuggestion.data.confidence_score) * 100)}%`
@@ -1668,7 +1966,7 @@ export default function ChaptersPage() {
               flexWrap: "wrap",
             }}
           >
-            <div>
+            <div style={{ minWidth: 0, flex: "1 1 360px" }}>
               <div
                 style={{
                   fontSize: 11,
@@ -1694,8 +1992,8 @@ export default function ChaptersPage() {
               </div>
 
               <div style={{ ...aiMutedStyle, marginTop: 8, maxWidth: 920 }}>
-                A HDUD lê as memórias vinculadas e propõe uma síntese editorial com título,
-                resumo, temas centrais e estrutura sugerida.
+                A HDUD lê as memórias vinculadas e propõe uma síntese editorial
+                com título, resumo, temas centrais e estrutura sugerida.
               </div>
             </div>
 
@@ -1705,6 +2003,8 @@ export default function ChaptersPage() {
                 gap: 10,
                 alignItems: "center",
                 flexWrap: "wrap",
+                minWidth: 0,
+                maxWidth: "100%",
               }}
             >
               <button
@@ -1718,8 +2018,12 @@ export default function ChaptersPage() {
                   borderRadius: 12,
                   padding: "10px 14px",
                   fontWeight: 800,
-                  cursor: isAiBusy || isNewUnsaved || !openChapterId ? "not-allowed" : "pointer",
-                  opacity: isAiBusy || isNewUnsaved || !openChapterId ? 0.72 : 1,
+                  cursor:
+                    isAiBusy || isNewUnsaved || !openChapterId
+                      ? "not-allowed"
+                      : "pointer",
+                  opacity:
+                    isAiBusy || isNewUnsaved || !openChapterId ? 0.72 : 1,
                   boxShadow: "0 6px 14px rgba(22,163,74,0.18)",
                 }}
                 title="Gerar síntese editorial do capítulo"
@@ -1738,8 +2042,12 @@ export default function ChaptersPage() {
                   borderRadius: 12,
                   padding: "10px 14px",
                   fontWeight: 800,
-                  cursor: isAiBusy || isNewUnsaved || !openChapterId ? "not-allowed" : "pointer",
-                  opacity: isAiBusy || isNewUnsaved || !openChapterId ? 0.72 : 1,
+                  cursor:
+                    isAiBusy || isNewUnsaved || !openChapterId
+                      ? "not-allowed"
+                      : "pointer",
+                  opacity:
+                    isAiBusy || isNewUnsaved || !openChapterId ? 0.72 : 1,
                 }}
                 title="Gerar uma nova proposta editorial"
               >
@@ -1752,7 +2060,8 @@ export default function ChaptersPage() {
             style={{
               marginTop: 16,
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+              gridTemplateColumns:
+                "repeat(auto-fit, minmax(min(220px, 100%), 1fr))",
               gap: 12,
             }}
           >
@@ -1764,8 +2073,25 @@ export default function ChaptersPage() {
                 background: "#fffdf8",
               }}
             >
-              <div style={{ fontSize: 12, color: "rgba(15,23,42,0.62)", fontWeight: 700 }}>Memórias lidas</div>
-              <div style={{ marginTop: 6, fontSize: 26, fontWeight: 900, color: "#0f172a" }}>{sourceCount || "—"}</div>
+              <div
+                style={{
+                  fontSize: 12,
+                  color: "rgba(15,23,42,0.62)",
+                  fontWeight: 700,
+                }}
+              >
+                Memórias lidas
+              </div>
+              <div
+                style={{
+                  marginTop: 6,
+                  fontSize: 26,
+                  fontWeight: 900,
+                  color: "#0f172a",
+                }}
+              >
+                {sourceCount || "—"}
+              </div>
             </div>
 
             <div
@@ -1776,8 +2102,25 @@ export default function ChaptersPage() {
                 background: "#fffdf8",
               }}
             >
-              <div style={{ fontSize: 12, color: "rgba(15,23,42,0.62)", fontWeight: 700 }}>Confiança editorial</div>
-              <div style={{ marginTop: 6, fontSize: 26, fontWeight: 900, color: "#0f172a" }}>{confidence}</div>
+              <div
+                style={{
+                  fontSize: 12,
+                  color: "rgba(15,23,42,0.62)",
+                  fontWeight: 700,
+                }}
+              >
+                Confiança editorial
+              </div>
+              <div
+                style={{
+                  marginTop: 6,
+                  fontSize: 26,
+                  fontWeight: 900,
+                  color: "#0f172a",
+                }}
+              >
+                {confidence}
+              </div>
             </div>
           </div>
 
@@ -1807,10 +2150,13 @@ export default function ChaptersPage() {
                 padding: 18,
               }}
             >
-              <div style={{ fontSize: 16, fontWeight: 800, color: "#0f172a" }}>Nenhuma sugestão gerada ainda</div>
+              <div style={{ fontSize: 16, fontWeight: 800, color: "#0f172a" }}>
+                Nenhuma sugestão gerada ainda
+              </div>
               <div style={{ ...aiMutedStyle, marginTop: 6 }}>
-                Quando você acionar a IA, a HDUD vai propor um título, um resumo narrativo,
-                temas centrais e uma estrutura sugerida para este capítulo.
+                Quando você acionar a IA, a HDUD vai propor um título, um resumo
+                narrativo, temas centrais e uma estrutura sugerida para este
+                capítulo.
               </div>
             </div>
           ) : null}
@@ -1820,8 +2166,11 @@ export default function ChaptersPage() {
               style={{
                 marginTop: 18,
                 display: "grid",
-                gridTemplateColumns: "minmax(0, 1.35fr) minmax(300px, 0.95fr)",
+                gridTemplateColumns:
+                  "repeat(auto-fit, minmax(min(320px, 100%), 1fr))",
                 gap: 16,
+                minWidth: 0,
+                maxWidth: "100%",
               }}
             >
               <div
@@ -1830,9 +2179,19 @@ export default function ChaptersPage() {
                   padding: 20,
                   border: "1px solid rgba(15,23,42,0.08)",
                   background: "#fffefb",
+                  minWidth: 0,
+                  boxSizing: "border-box",
+                  overflowX: "hidden",
                 }}
               >
-                <div style={{ fontSize: 12, color: "rgba(15,23,42,0.62)", fontWeight: 800, textTransform: "uppercase" }}>
+                <div
+                  style={{
+                    fontSize: 12,
+                    color: "rgba(15,23,42,0.62)",
+                    fontWeight: 800,
+                    textTransform: "uppercase",
+                  }}
+                >
                   Título sugerido
                 </div>
 
@@ -1844,6 +2203,8 @@ export default function ChaptersPage() {
                     fontWeight: 950,
                     color: "#0f172a",
                     letterSpacing: "-0.02em",
+                    overflowWrap: "anywhere",
+                    wordBreak: "break-word",
                   }}
                 >
                   {aiSuggestion?.data?.chapter_title_suggestion || "—"}
@@ -1873,6 +2234,10 @@ export default function ChaptersPage() {
                     color: "#1e293b",
                     whiteSpace: "pre-wrap",
                     minHeight: 180,
+                    overflowWrap: "anywhere",
+                    wordBreak: "break-word",
+                    maxWidth: "100%",
+                    boxSizing: "border-box",
                   }}
                 >
                   {aiSuggestion?.data?.chapter_summary || "—"}
@@ -1897,7 +2262,8 @@ export default function ChaptersPage() {
                       borderRadius: 12,
                       padding: "10px 14px",
                       fontWeight: 800,
-                      cursor: isAiBusy || !hasSuggestion ? "not-allowed" : "pointer",
+                      cursor:
+                        isAiBusy || !hasSuggestion ? "not-allowed" : "pointer",
                       opacity: isAiBusy || !hasSuggestion ? 0.62 : 1,
                     }}
                   >
@@ -1915,7 +2281,8 @@ export default function ChaptersPage() {
                       borderRadius: 12,
                       padding: "10px 14px",
                       fontWeight: 800,
-                      cursor: isAiBusy || !hasSuggestion ? "not-allowed" : "pointer",
+                      cursor:
+                        isAiBusy || !hasSuggestion ? "not-allowed" : "pointer",
                       opacity: isAiBusy || !hasSuggestion ? 0.62 : 1,
                     }}
                   >
@@ -1933,7 +2300,8 @@ export default function ChaptersPage() {
                       borderRadius: 12,
                       padding: "10px 14px",
                       fontWeight: 800,
-                      cursor: isAiBusy || !hasSuggestion ? "not-allowed" : "pointer",
+                      cursor:
+                        isAiBusy || !hasSuggestion ? "not-allowed" : "pointer",
                       opacity: isAiBusy || !hasSuggestion ? 0.62 : 1,
                     }}
                   >
@@ -1941,7 +2309,8 @@ export default function ChaptersPage() {
                   </button>
                 </div>
 
-                {(aiSuggestion?.meta?.created_at || aiSuggestion?.meta?.generated_at) && (
+                {(aiSuggestion?.meta?.created_at ||
+                  aiSuggestion?.meta?.generated_at) && (
                   <div
                     style={{
                       marginTop: 14,
@@ -1955,22 +2324,33 @@ export default function ChaptersPage() {
                   >
                     <span>
                       Gerado em{" "}
-                      {formatDateBR(aiSuggestion?.meta?.created_at ?? aiSuggestion?.meta?.generated_at ?? null)}
+                      {formatDateBR(
+                        aiSuggestion?.meta?.created_at ??
+                          aiSuggestion?.meta?.generated_at ??
+                          null,
+                      )}
                     </span>
                     <span>•</span>
                     <span>Modelo: {aiSuggestion?.meta?.model || "—"}</span>
                     <span>•</span>
-                    <span>Prompt: {aiSuggestion?.meta?.prompt_version || "—"}</span>
+                    <span>
+                      Prompt: {aiSuggestion?.meta?.prompt_version || "—"}
+                    </span>
                     {aiSuggestion?.meta?.suggestion_status ? (
                       <>
                         <span>•</span>
-                        <span>Status: {aiSuggestion.meta.suggestion_status}</span>
+                        <span>
+                          Status: {aiSuggestion.meta.suggestion_status}
+                        </span>
                       </>
                     ) : null}
                     {aiSuggestion?.meta?.applied_at ? (
                       <>
                         <span>•</span>
-                        <span>Aplicado em {formatDateBR(aiSuggestion.meta.applied_at)}</span>
+                        <span>
+                          Aplicado em{" "}
+                          {formatDateBR(aiSuggestion.meta.applied_at)}
+                        </span>
                       </>
                     ) : null}
                   </div>
@@ -1981,6 +2361,7 @@ export default function ChaptersPage() {
                 style={{
                   display: "grid",
                   gap: 16,
+                  minWidth: 0,
                 }}
               >
                 <div
@@ -1991,7 +2372,14 @@ export default function ChaptersPage() {
                     background: "#fffefb",
                   }}
                 >
-                  <div style={{ fontSize: 12, color: "rgba(15,23,42,0.62)", fontWeight: 800, textTransform: "uppercase" }}>
+                  <div
+                    style={{
+                      fontSize: 12,
+                      color: "rgba(15,23,42,0.62)",
+                      fontWeight: 800,
+                      textTransform: "uppercase",
+                    }}
+                  >
                     Temas centrais
                   </div>
 
@@ -2034,7 +2422,14 @@ export default function ChaptersPage() {
                     background: "#fffefb",
                   }}
                 >
-                  <div style={{ fontSize: 12, color: "rgba(15,23,42,0.62)", fontWeight: 800, textTransform: "uppercase" }}>
+                  <div
+                    style={{
+                      fontSize: 12,
+                      color: "rgba(15,23,42,0.62)",
+                      fontWeight: 800,
+                      textTransform: "uppercase",
+                    }}
+                  >
                     Estrutura sugerida
                   </div>
 
@@ -2075,7 +2470,15 @@ export default function ChaptersPage() {
                           >
                             {idx + 1}
                           </div>
-                          <div style={{ lineHeight: 1.45, fontWeight: 700, color: "#0f172a" }}>{section}</div>
+                          <div
+                            style={{
+                              lineHeight: 1.45,
+                              fontWeight: 700,
+                              color: "#0f172a",
+                            }}
+                          >
+                            {section}
+                          </div>
                         </div>
                       ))
                     ) : (
@@ -2092,7 +2495,14 @@ export default function ChaptersPage() {
                     background: "#fffefb",
                   }}
                 >
-                  <div style={{ fontSize: 12, color: "rgba(15,23,42,0.62)", fontWeight: 800, textTransform: "uppercase" }}>
+                  <div
+                    style={{
+                      fontSize: 12,
+                      color: "rgba(15,23,42,0.62)",
+                      fontWeight: 800,
+                      textTransform: "uppercase",
+                    }}
+                  >
                     Arco emocional
                   </div>
 
@@ -2122,7 +2532,9 @@ export default function ChaptersPage() {
                         </span>
                       ))
                     ) : (
-                      <span style={aiMutedStyle}>Sem arco emocional detectado.</span>
+                      <span style={aiMutedStyle}>
+                        Sem arco emocional detectado.
+                      </span>
                     )}
                   </div>
                 </div>
@@ -2139,7 +2551,8 @@ export default function ChaptersPage() {
       const ev = new CustomEvent("hdud:dirty", {
         detail: {
           dirty: !!isDirty,
-          message: "Você tem alterações não salvas no capítulo. Deseja sair sem salvar?",
+          message:
+            "Você tem alterações não salvas no capítulo. Deseja sair sem salvar?",
           source: "chapters",
         },
       });
@@ -2161,7 +2574,10 @@ export default function ChaptersPage() {
 
   useEffect(() => {
     if (!canUseApi) {
-      setToastAuto({ kind: "warn", msg: "Token ausente. Faça login para ver/editar capítulos." });
+      setToastAuto({
+        kind: "warn",
+        msg: "Token ausente. Faça login para ver/editar capítulos.",
+      });
       return;
     }
 
@@ -2182,14 +2598,23 @@ export default function ChaptersPage() {
       list = list.filter((c) => {
         const t = String(c.title ?? "").toLowerCase();
         const d = String(c.description ?? "").toLowerCase();
-        return t.includes(needle) || d.includes(needle) || String(c.chapter_id).includes(needle);
+        return (
+          t.includes(needle) ||
+          d.includes(needle) ||
+          String(c.chapter_id).includes(needle)
+        );
       });
     }
 
-    if (statusFilter !== "ALL") list = list.filter((c) => c.status === statusFilter);
+    if (statusFilter !== "ALL")
+      list = list.filter((c) => c.status === statusFilter);
 
     if (sortKey === "TITLE") {
-      list.sort((a, b) => String(a.title ?? "").localeCompare(String(b.title ?? ""), "pt-BR", { sensitivity: "base" }));
+      list.sort((a, b) =>
+        String(a.title ?? "").localeCompare(String(b.title ?? ""), "pt-BR", {
+          sensitivity: "base",
+        }),
+      );
     } else {
       list.sort((a, b) => {
         const da = new Date(a.updated_at || a.created_at || 0).getTime();
@@ -2202,20 +2627,28 @@ export default function ChaptersPage() {
   }, [items, q, statusFilter, sortKey]);
 
   const countLabel = useMemo(() => {
-    const filtered = q.trim().length > 0 || statusFilter !== "ALL" || sortKey !== "RECENT";
-    return filtered ? `${viewItems.length}/${items.length} capítulo(s)` : `${items.length} capítulo(s)`;
+    const filtered =
+      q.trim().length > 0 || statusFilter !== "ALL" || sortKey !== "RECENT";
+    return filtered
+      ? `${viewItems.length}/${items.length} capítulo(s)`
+      : `${items.length} capítulo(s)`;
   }, [items.length, viewItems.length, q, statusFilter, sortKey]);
 
   const latestChapter = useMemo(() => {
     if (items.length === 0) return null;
     const sorted = items
       .slice()
-      .sort((a, b) => new Date(b.updated_at || b.created_at).getTime() - new Date(a.updated_at || a.created_at).getTime());
+      .sort(
+        (a, b) =>
+          new Date(b.updated_at || b.created_at).getTime() -
+          new Date(a.updated_at || a.created_at).getTime(),
+      );
     return sorted[0] ?? null;
   }, [items]);
 
   const pulseLabel = useMemo(() => {
-    if (!latestChapter) return "Seu mapa ainda está vazio — comece com o primeiro capítulo.";
+    if (!latestChapter)
+      return "Seu mapa ainda está vazio — comece com o primeiro capítulo.";
     const at = latestChapter.updated_at || latestChapter.created_at;
     return `Último capítulo ${daysAgoLabel(at)}.`;
   }, [latestChapter]);
@@ -2223,13 +2656,22 @@ export default function ChaptersPage() {
   const moment = useMemo(() => {
     const sorted = viewItems
       .slice()
-      .sort((a, b) => new Date(b.updated_at || b.created_at).getTime() - new Date(a.updated_at || a.created_at).getTime());
+      .sort(
+        (a, b) =>
+          new Date(b.updated_at || b.created_at).getTime() -
+          new Date(a.updated_at || a.created_at).getTime(),
+      );
 
     const destaque = sorted[0] ?? null;
 
     let revisitar: ApiChapterListItem | null = null;
     if (sorted.length >= 2) {
-      const oldest = viewItems.slice().sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
+      const oldest = viewItems
+        .slice()
+        .sort(
+          (a, b) =>
+            new Date(a.created_at).getTime() - new Date(b.created_at).getTime(),
+        );
       const pool = oldest.slice(0, Math.min(6, oldest.length));
       revisitar = pool[Math.floor(Math.random() * pool.length)] ?? null;
     }
@@ -2242,11 +2684,15 @@ export default function ChaptersPage() {
     const needle = q.trim();
 
     if (needle) parts.push(`busca: “${needle}”`);
-    if (statusFilter !== "ALL") parts.push(statusFilter === "PUBLIC" ? "status: públicos" : "status: rascunhos");
+    if (statusFilter !== "ALL")
+      parts.push(
+        statusFilter === "PUBLIC" ? "status: públicos" : "status: rascunhos",
+      );
     if (sortKey === "OLD") parts.push("ordem: mais antigos");
     if (sortKey === "TITLE") parts.push("ordem: por título");
 
-    if (parts.length === 0) return "Um mapa vivo da sua vida — fases que organizam e dão sentido às memórias.";
+    if (parts.length === 0)
+      return "Um mapa vivo da sua vida — fases que organizam e dão sentido às memórias.";
     return `Mostrando ${parts.join(" • ")}.`;
   }, [q, statusFilter, sortKey]);
 
@@ -2257,15 +2703,40 @@ export default function ChaptersPage() {
     return pickerItems.filter((m) => {
       const t = String(m.title ?? "").toLowerCase();
       const c = String(m.content ?? "").toLowerCase();
-      return t.includes(needle) || c.includes(needle) || String(m.memory_id).includes(needle);
+      return (
+        t.includes(needle) ||
+        c.includes(needle) ||
+        String(m.memory_id).includes(needle)
+      );
     });
   }, [pickerItems, pickerQ]);
 
-  const linkedIds = useMemo(() => new Set(chapterMemories.map((m) => m.memory_id)), [chapterMemories]);
+  const linkedIds = useMemo(
+    () => new Set(chapterMemories.map((m) => m.memory_id)),
+    [chapterMemories],
+  );
 
   return (
-    <div style={ui.page}>
-      <div style={ui.container}>
+    <div
+      style={{
+        ...ui.page,
+        padding: "10px 0 26px",
+        width: "100%",
+        maxWidth: "100%",
+        overflowX: "hidden",
+      }}
+    >
+      <div
+        style={{
+          ...ui.container,
+          width: "100%",
+          maxWidth: 920,
+          margin: "0 auto",
+          boxSizing: "border-box",
+          minWidth: 0,
+          overflowX: "hidden",
+        }}
+      >
         <div style={ui.headerCard}>
           <div style={ui.headerGlow} />
 
@@ -2273,14 +2744,23 @@ export default function ChaptersPage() {
             <div>
               <h1 style={ui.h1}>Capítulos</h1>
               <div style={ui.subtitle}>
-                {greetingPTBR()}, Alexandre. <span style={{ opacity: 0.82 }}>{pulseLabel}</span>
+                {greetingPTBR()}, Alexandre.{" "}
+                <span style={{ opacity: 0.82 }}>{pulseLabel}</span>
               </div>
             </div>
 
             <div style={ui.pill}>{countLabel}</div>
           </div>
 
-          <div style={{ marginTop: 10, opacity: 0.82, fontWeight: 750, position: "relative", zIndex: 1 }}>
+          <div
+            style={{
+              marginTop: 10,
+              opacity: 0.82,
+              fontWeight: 750,
+              position: "relative",
+              zIndex: 1,
+            }}
+          >
             {microcopy}
           </div>
 
@@ -2299,29 +2779,53 @@ export default function ChaptersPage() {
               <div style={ui.spacer} />
 
               <input
-                style={{ ...ui.input, width: 280 }}
+                style={{
+                  ...ui.input,
+                  width: "min(280px, 100%)",
+                  flex: "1 1 220px",
+                }}
                 placeholder="Buscar (título, descrição ou #ID)…"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
               />
 
-              <select style={ui.select} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}>
+              <select
+                style={ui.select}
+                value={statusFilter}
+                onChange={(e) =>
+                  setStatusFilter(e.target.value as StatusFilter)
+                }
+              >
                 <option value="ALL">Status: Todos</option>
                 <option value="DRAFT">Status: Rascunhos</option>
                 <option value="PUBLIC">Status: Públicos</option>
               </select>
 
-              <select style={ui.select} value={sortKey} onChange={(e) => setSortKey(e.target.value as SortKey)}>
+              <select
+                style={ui.select}
+                value={sortKey}
+                onChange={(e) => setSortKey(e.target.value as SortKey)}
+              >
                 <option value="RECENT">Mais recentes</option>
                 <option value="OLD">Mais antigos</option>
                 <option value="TITLE">Título</option>
               </select>
 
-              <button type="button" style={ui.btn} onClick={() => void loadList()} disabled={loading || saving}>
+              <button
+                type="button"
+                style={ui.btn}
+                onClick={() => void loadList()}
+                disabled={loading || saving}
+              >
                 {loading ? "Atualizando…" : "Atualizar"}
               </button>
 
-              <button type="button" style={showDiag ? ui.btnPrimary : ui.btn} onClick={() => setShowDiag((v) => !v)} disabled={loading || saving}>
+              <button
+                type="button"
+                style={showDiag ? ui.btnPrimary : ui.btn}
+                onClick={() => setShowDiag((v) => !v)}
+                disabled={loading || saving}
+              >
                 Diagnóstico
               </button>
             </div>

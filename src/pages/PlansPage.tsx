@@ -1418,9 +1418,9 @@ export default function PlansPage() {
       <div
         style={{
           width: "100%",
-          maxWidth: 1320,
+          maxWidth: 1040,
           margin: "0 auto",
-          padding: "28px 32px",
+          padding: "10px 0 26px",
           boxSizing: "border-box",
         }}
       >

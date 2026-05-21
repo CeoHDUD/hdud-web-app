@@ -4,7 +4,7 @@ FROM node:20-alpine AS build
 WORKDIR /work
 
 # Habilita pnpm via corepack (garante pnpm disponível no build)
-RUN corepack enable
+RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
 
 # Copia o SDK primeiro (pra existir na hora de buildar e instalar no web)
 COPY hdud-api-node/sdk/hdud-sdk ./hdud-api-node/sdk/hdud-sdk

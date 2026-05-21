@@ -415,14 +415,17 @@ export default function MemoriesPage(props: {
 
   const ui = useMemo(() => {
     const page: React.CSSProperties = {
-      padding: "10px 8px 18px",
+      padding: "10px 0 26px",
       color: "var(--hdud-text)",
     };
 
     const container: React.CSSProperties = {
-      maxWidth: 1920,
-      margin: "0 auto",
-    };
+	  width: "100%",
+	  maxWidth: "100%",
+	  margin: "0 auto",
+	  boxSizing: "border-box",
+	  minWidth: 0,
+	};
 
     const headerCard: React.CSSProperties = {
       position: "relative",
@@ -512,11 +515,13 @@ export default function MemoriesPage(props: {
     };
 
     const grid: React.CSSProperties = {
-      display: "grid",
-      gridTemplateColumns: "minmax(380px, 0.68fr) minmax(820px, 1.72fr)",
-      gap: 12,
-      alignItems: "start",
-    };
+	  display: "grid",
+	  gridTemplateColumns: "minmax(320px, 0.92fr) minmax(0, 1.08fr)",
+	  gap: 12,
+	  alignItems: "start",
+	  width: "100%",
+	  minWidth: 0,
+	};
 
     const card: React.CSSProperties = {
       background: "var(--hdud-card)",
@@ -984,7 +989,7 @@ export default function MemoriesPage(props: {
             </div>
 
             <div
-              style={{ ...ui.card, minHeight: 220 }}
+			  style={{...ui.card, minHeight: 220, minWidth: 0, overflow: "hidden",}}
               className="memories-card memories-card-shell"
             >
               <div style={ui.cardHeaderRow}>

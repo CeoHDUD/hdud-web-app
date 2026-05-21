@@ -1205,7 +1205,7 @@ export default function NetworkPage() {
   );
 
   if (loading) {
-    return <div style={{ padding: 40 }}>Carregando rede...</div>;
+    return <div style={{ padding: 24, fontWeight: 800, color: "#0f172a" }}>Carregando rede...</div>;
   }
 
   return (
@@ -1328,10 +1328,14 @@ export default function NetworkPage() {
 const styles: Record<string, React.CSSProperties> = {
   page: {
     display: "grid",
-    gridTemplateColumns: "260px minmax(0, 1fr) 300px",
-    gap: "20px",
-    padding: "24px",
-    background: "var(--hdud-page-bg, #f5f1e8)",
+    gridTemplateColumns: "196px minmax(0, 1fr) 228px",
+    gap: "12px",
+    width: "100%",
+    maxWidth: 1096,
+    margin: "0 auto",
+    padding: "8px 0 22px",
+    boxSizing: "border-box",
+    background: "transparent",
     minHeight: "100%",
     alignItems: "start",
   },
@@ -1346,7 +1350,7 @@ const styles: Record<string, React.CSSProperties> = {
 
   centerInner: {
     width: "100%",
-    maxWidth: "980px",
+    maxWidth: "100%",
   },
 
   right: {
@@ -1355,15 +1359,19 @@ const styles: Record<string, React.CSSProperties> = {
 
   stickyRail: {
     position: "sticky",
-    top: "24px",
+    top: "12px",
+    maxHeight: "calc(100vh - 24px)",
+    overflowY: "auto",
+    overflowX: "hidden",
+    paddingRight: 2,
   },
 
   section: {
-    marginBottom: "24px",
+    marginBottom: "16px",
   },
 
   sectionCompact: {
-    marginBottom: "20px",
+    marginBottom: "10px",
   },
 
   sectionHeader: {
@@ -1371,7 +1379,7 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: "end",
     justifyContent: "space-between",
     gap: "12px",
-    marginBottom: "14px",
+    marginBottom: "10px",
   },
 
   sectionEyebrow: {
@@ -1385,7 +1393,7 @@ const styles: Record<string, React.CSSProperties> = {
 
   sectionTitle: {
     margin: 0,
-    fontSize: 24,
+    fontSize: 21,
     lineHeight: 1.08,
     color: "#0f172a",
   },
@@ -1398,21 +1406,23 @@ const styles: Record<string, React.CSSProperties> = {
   },
 
   railTitle: {
-    margin: "0 0 12px 0",
-    fontSize: 16,
-    lineHeight: 1.2,
+    margin: "0 0 8px 0",
+    fontSize: 14,
+    lineHeight: 1.18,
     color: "#0f172a",
   },
 
   card: {
     background: "rgba(255,255,255,0.92)",
-    borderRadius: 18,
-    padding: 18,
-    marginBottom: 16,
-    boxShadow: "0 10px 28px rgba(15, 23, 42, 0.06)",
+    borderRadius: 16,
+    padding: 13,
+    marginBottom: 7,
+    boxShadow: "0 8px 20px rgba(15, 23, 42, 0.045)",
     border: "1px solid rgba(15, 23, 42, 0.06)",
     transition: "all 0.2s ease",
     backdropFilter: "blur(8px)",
+    boxSizing: "border-box",
+    overflow: "hidden",
   },
 
   presenceCard: {
@@ -1426,23 +1436,23 @@ const styles: Record<string, React.CSSProperties> = {
   },
 
   suggestionCard: {
-    padding: 20,
-    maxWidth: "960px",
+    padding: 15,
+    maxWidth: "100%",
   },
 
   vanityCard: {
-    padding: 14,
-    marginBottom: 10,
+    padding: 11,
+    marginBottom: 6,
   },
 
   orbitCard: {
-    padding: 14,
-    marginBottom: 10,
+    padding: 11,
+    marginBottom: 6,
   },
 
   smartInsightCard: {
-    padding: 14,
-    marginBottom: 10,
+    padding: 11,
+    marginBottom: 6,
     background:
       "linear-gradient(180deg, rgba(255,255,255,0.96) 0%, rgba(249,247,242,0.96) 100%)",
   },
@@ -1464,47 +1474,47 @@ const styles: Record<string, React.CSSProperties> = {
     letterSpacing: "0.08em",
     textTransform: "uppercase",
     color: "#8a7f73",
-    marginBottom: 8,
+    marginBottom: 6,
   },
 
   cardTitle: {
-    fontSize: 18,
-    fontWeight: 700,
+    fontSize: 15,
+    fontWeight: 850,
     color: "#0f172a",
     marginBottom: 12,
   },
 
   cardTitleLarge: {
-    fontSize: 24,
-    lineHeight: 1.15,
+    fontSize: 19,
+    lineHeight: 1.12,
     fontWeight: 800,
     color: "#0f172a",
-    marginBottom: 10,
+    marginBottom: 7,
   },
 
   presenceTitle: {
-    fontSize: 24,
+    fontSize: 20,
     lineHeight: 1.05,
     fontWeight: 800,
     color: "#0f172a",
-    marginBottom: 18,
+    marginBottom: 12,
   },
 
   presenceStats: {
     display: "grid",
     gridTemplateColumns: "1fr 1fr",
-    gap: 12,
-    marginBottom: 14,
+    gap: 8,
+    marginBottom: 7,
   },
 
   presenceStatBox: {
     background: "rgba(15, 23, 42, 0.03)",
-    borderRadius: 14,
-    padding: "14px 12px",
+    borderRadius: 12,
+    padding: "10px 9px",
   },
 
   presenceNumber: {
-    fontSize: 28,
+    fontSize: 23,
     fontWeight: 800,
     lineHeight: 1,
     color: "#111827",
@@ -1526,7 +1536,7 @@ const styles: Record<string, React.CSSProperties> = {
   presenceDivider: {
     height: 1,
     background: "rgba(15, 23, 42, 0.08)",
-    margin: "16px 0",
+    margin: "10px 0",
   },
 
   presenceLine: {
@@ -1534,8 +1544,8 @@ const styles: Record<string, React.CSSProperties> = {
     alignItems: "start",
     justifyContent: "space-between",
     gap: 12,
-    marginBottom: 10,
-    fontSize: 14,
+    marginBottom: 7,
+    fontSize: 12,
     color: "#111827",
   },
 
@@ -1555,7 +1565,7 @@ const styles: Record<string, React.CSSProperties> = {
     display: "inline-flex",
     alignItems: "center",
     gap: 6,
-    padding: "8px 12px",
+    padding: "6px 9px",
     borderRadius: 999,
     fontSize: 12,
     fontWeight: 700,
@@ -1564,18 +1574,18 @@ const styles: Record<string, React.CSSProperties> = {
   },
 
   progressTitle: {
-    fontSize: 18,
-    lineHeight: 1.2,
+    fontSize: 15,
+    lineHeight: 1.18,
     fontWeight: 800,
     color: "#0f172a",
     marginBottom: 6,
   },
 
   progressSubtitle: {
-    fontSize: 13,
-    lineHeight: 1.5,
+    fontSize: 12,
+    lineHeight: 1.42,
     color: "#5f6368",
-    marginBottom: 14,
+    marginBottom: 7,
   },
 
   progressBarTrack: {
@@ -1584,7 +1594,7 @@ const styles: Record<string, React.CSSProperties> = {
     borderRadius: 999,
     background: "rgba(15, 23, 42, 0.08)",
     overflow: "hidden",
-    marginBottom: 10,
+    marginBottom: 7,
   },
 
   progressBarFill: {
@@ -1602,20 +1612,20 @@ const styles: Record<string, React.CSSProperties> = {
   },
 
   quickAction: {
-    padding: "10px 0",
+    padding: "8px 0",
     borderBottom: "1px solid rgba(15, 23, 42, 0.06)",
-    fontSize: 14,
-    fontWeight: 600,
+    fontSize: 12,
+    fontWeight: 800,
     color: "#1f2937",
   },
 
   searchWrap: {
-    marginBottom: 16,
+    marginBottom: 7,
   },
 
   searchInput: {
     width: "100%",
-    padding: "12px 14px",
+    padding: "10px 12px",
     borderRadius: 12,
     border: "1px solid rgba(15, 23, 42, 0.12)",
     background: "#fff",
@@ -1627,20 +1637,20 @@ const styles: Record<string, React.CSSProperties> = {
   searchHint: {
     fontSize: 12,
     color: "#8a8f98",
-    marginTop: 8,
+    marginTop: 6,
   },
 
   suggestionHeader: {
     display: "flex",
     justifyContent: "space-between",
-    gap: 18,
+    gap: 12,
     alignItems: "flex-start",
-    marginBottom: 16,
+    marginBottom: 7,
   },
 
   suggestionIdentity: {
     display: "flex",
-    gap: 14,
+    gap: 10,
     minWidth: 0,
     flex: 1,
   },
@@ -1663,7 +1673,7 @@ const styles: Record<string, React.CSSProperties> = {
     flexDirection: "column",
     alignItems: "flex-end",
     gap: 8,
-    minWidth: 160,
+    minWidth: 132,
   },
 
   actionMicrocopy: {
@@ -1675,8 +1685,8 @@ const styles: Record<string, React.CSSProperties> = {
 
   suggestionBody: {
     display: "grid",
-    gridTemplateColumns: "minmax(0, 1fr) 230px",
-    gap: 16,
+    gridTemplateColumns: "minmax(0, 1fr) 184px",
+    gap: 12,
     alignItems: "start",
   },
 
@@ -1691,7 +1701,7 @@ const styles: Record<string, React.CSSProperties> = {
   metricsCard: {
     background: "rgba(15, 23, 42, 0.03)",
     borderRadius: 14,
-    padding: 14,
+    padding: 11,
     border: "1px solid rgba(15, 23, 42, 0.05)",
   },
 
@@ -1701,14 +1711,14 @@ const styles: Record<string, React.CSSProperties> = {
     letterSpacing: "0.06em",
     textTransform: "uppercase",
     color: "#8a7f73",
-    marginBottom: 10,
+    marginBottom: 7,
   },
 
   metricItem: {
     display: "flex",
     alignItems: "center",
     gap: 8,
-    marginBottom: 8,
+    marginBottom: 6,
   },
 
   metricDot: {
@@ -1729,7 +1739,7 @@ const styles: Record<string, React.CSSProperties> = {
     display: "inline-flex",
     alignItems: "center",
     borderRadius: 999,
-    padding: "8px 12px",
+    padding: "6px 9px",
     fontSize: 12,
     fontWeight: 800,
     letterSpacing: "0.02em",
@@ -1755,8 +1765,8 @@ const styles: Record<string, React.CSSProperties> = {
   },
 
   avatarLarge: {
-    width: 52,
-    height: 52,
+    width: 44,
+    height: 44,
     borderRadius: "50%",
     background: "linear-gradient(135deg, #d8d1c5 0%, #beb5a7 100%)",
     display: "flex",
@@ -1770,8 +1780,8 @@ const styles: Record<string, React.CSSProperties> = {
   },
 
   avatarMedium: {
-    width: 42,
-    height: 42,
+    width: 36,
+    height: 36,
     borderRadius: "50%",
     background: "linear-gradient(135deg, #d8d1c5 0%, #beb5a7 100%)",
     display: "flex",
@@ -1793,14 +1803,14 @@ const styles: Record<string, React.CSSProperties> = {
 
   name: {
     fontWeight: 800,
-    fontSize: 28,
+    fontSize: 23,
     color: "#0f172a",
     lineHeight: 1.05,
   },
 
   headline: {
-    fontSize: 14,
-    lineHeight: 1.35,
+    fontSize: 12,
+    lineHeight: 1.32,
     color: "#5f6368",
     marginBottom: 6,
   },
@@ -1817,7 +1827,7 @@ const styles: Record<string, React.CSSProperties> = {
   reasonBox: {
     background: "rgba(15, 23, 42, 0.03)",
     borderRadius: 14,
-    padding: "12px 14px",
+    padding: "10px 12px",
     marginBottom: 12,
   },
 
@@ -1860,14 +1870,14 @@ const styles: Record<string, React.CSSProperties> = {
   },
 
   previewText: {
-    fontSize: 14,
-    lineHeight: 1.5,
+    fontSize: 13,
+    lineHeight: 1.42,
     color: "#111827",
     fontStyle: "italic",
   },
 
   followBtn: {
-    padding: "10px 16px",
+    padding: "8px 12px",
     borderRadius: 12,
     border: "none",
     background: "#0f172a",
@@ -1876,11 +1886,11 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 700,
     fontSize: 13,
     whiteSpace: "nowrap",
-    minWidth: 120,
+    minWidth: 104,
   },
 
   statusBtn: {
-    padding: "10px 16px",
+    padding: "8px 12px",
     borderRadius: 12,
     border: "1px solid rgba(15, 23, 42, 0.12)",
     background: "rgba(15, 23, 42, 0.04)",
@@ -1889,7 +1899,7 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 700,
     fontSize: 13,
     whiteSpace: "nowrap",
-    minWidth: 120,
+    minWidth: 104,
   },
 
   followBtnDisabled: {
@@ -1898,7 +1908,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
 
   acceptBtn: {
-    padding: "10px 14px",
+    padding: "8px 12px",
     borderRadius: 12,
     border: "none",
     background: "#0d7a38",
@@ -1909,7 +1919,7 @@ const styles: Record<string, React.CSSProperties> = {
   },
 
   rejectBtn: {
-    padding: "10px 14px",
+    padding: "8px 12px",
     borderRadius: 12,
     border: "1px solid rgba(15, 23, 42, 0.12)",
     background: "#fff",
@@ -1922,12 +1932,12 @@ const styles: Record<string, React.CSSProperties> = {
   inviteActions: {
     display: "flex",
     gap: 10,
-    marginTop: 14,
+    marginTop: 10,
   },
 
   orbitTop: {
     display: "grid",
-    gridTemplateColumns: "42px minmax(0, 1fr)",
+    gridTemplateColumns: "36px minmax(0, 1fr)",
     gap: 10,
     alignItems: "start",
   },
@@ -1937,15 +1947,15 @@ const styles: Record<string, React.CSSProperties> = {
   },
 
   orbitTitle: {
-    fontSize: 14,
-    lineHeight: 1.4,
+    fontSize: 12,
+    lineHeight: 1.34,
     color: "#111827",
     marginBottom: 4,
   },
 
   vanityTitle: {
-    fontSize: 14,
-    lineHeight: 1.35,
+    fontSize: 12,
+    lineHeight: 1.32,
     fontWeight: 800,
     color: "#111827",
     marginBottom: 6,
@@ -1955,12 +1965,12 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 12,
     lineHeight: 1.45,
     color: "#5f6368",
-    marginBottom: 8,
+    marginBottom: 6,
   },
 
   smartInsightTitle: {
-    fontSize: 14,
-    lineHeight: 1.35,
+    fontSize: 12,
+    lineHeight: 1.32,
     fontWeight: 800,
     color: "#111827",
     marginBottom: 6,
@@ -1979,16 +1989,16 @@ const styles: Record<string, React.CSSProperties> = {
   },
 
   ctaText: {
-    fontSize: 14,
-    lineHeight: 1.55,
-    marginBottom: 14,
+    fontSize: 12,
+    lineHeight: 1.44,
+    marginBottom: 7,
     color: "#4b5563",
   },
 
   ctaBtn: {
     width: "100%",
-    padding: 12,
-    borderRadius: 12,
+    padding: 9,
+    borderRadius: 11,
     border: "none",
     background: "#0f172a",
     color: "#fff",
@@ -1998,9 +2008,9 @@ const styles: Record<string, React.CSSProperties> = {
   },
 
   errorBox: {
-    marginBottom: 16,
-    padding: 14,
-    borderRadius: 14,
+    marginBottom: 7,
+    padding: 11,
+    borderRadius: 13,
     background: "rgba(185, 28, 28, 0.08)",
     color: "#991b1b",
     border: "1px solid rgba(185, 28, 28, 0.18)",
