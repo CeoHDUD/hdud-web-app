@@ -1,0 +1,668 @@
+/* C:\HDUD_DATA\hdud-web-app\src\theme\components.css */
+
+/* =========================
+   KIT GLOBAL
+   ========================= */
+.hdud-page {
+  padding: var(--hdud-page-pad);
+  min-height: 0;
+}
+
+.hdud-container {
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+  min-height: 0;
+}
+
+.hdud-card {
+  background: var(--hdud-card);
+  border: 1px solid var(--hdud-border);
+  border-radius: 16px;
+  box-shadow: var(--hdud-shadow-1);
+  padding: 16px;
+  width: 100%;
+}
+
+.hdud-pagehead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.hdud-pagehead-title {
+  font-size: 26px;
+  font-weight: 950;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+
+.hdud-pagehead-subtitle {
+  margin: 6px 0 0 0;
+  color: var(--hdud-muted);
+  font-weight: 650;
+}
+
+.hdud-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.hdud-title {
+  font-size: 22px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  margin: 0;
+}
+
+.hdud-subtitle {
+  color: var(--hdud-muted);
+  margin: 0;
+}
+
+.hdud-stack {
+  display: grid;
+  gap: 12px;
+}
+
+.hdud-grid-2 {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: 1fr 1fr;
+}
+
+@media (max-width: 900px) {
+  .hdud-grid-2 {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Alerts */
+.hdud-alert {
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--hdud-border);
+  background: color-mix(in srgb, var(--hdud-surface) 96%, white);
+  font-weight: 650;
+}
+
+.hdud-alert-success {
+  border-color: var(--hdud-success-border);
+  background: var(--hdud-success-bg);
+}
+
+.hdud-alert-danger {
+  border-color: var(--hdud-danger-border);
+  background: var(--hdud-danger-bg);
+}
+
+.hdud-alert-warn {
+  border-color: var(--hdud-warn-border);
+  background: var(--hdud-warn-bg);
+}
+
+/* Buttons */
+.hdud-btn {
+  appearance: none;
+  border: 1px solid var(--hdud-border);
+  background: var(--hdud-surface-2);
+  color: var(--hdud-text);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-weight: 850;
+  cursor: pointer;
+  transition: transform 120ms ease, opacity 120ms ease, box-shadow 120ms ease,
+    border-color 120ms ease;
+}
+
+.hdud-btn:hover {
+  box-shadow: var(--hdud-shadow-1);
+  border-color: var(--hdud-accent-border);
+}
+
+.hdud-btn:active {
+  transform: translateY(1px);
+}
+
+.hdud-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.hdud-btn-primary {
+  background: var(--hdud-primary-bg);
+  color: var(--hdud-primary-text);
+  border-color: color-mix(in srgb, var(--hdud-border) 60%, transparent);
+}
+
+/* Inputs */
+.hdud-input,
+.hdud-textarea {
+  width: 100%;
+  border-radius: 12px;
+  border: 1px solid var(--hdud-border);
+  background: var(--hdud-surface-2);
+  color: var(--hdud-text);
+  padding: 10px 12px;
+  outline: none;
+  transition: box-shadow 120ms ease, border-color 120ms ease;
+}
+
+.hdud-textarea {
+  resize: vertical;
+}
+
+.hdud-input::placeholder,
+.hdud-textarea::placeholder {
+  color: color-mix(in srgb, var(--hdud-muted) 70%, transparent);
+}
+
+.hdud-input:focus,
+.hdud-textarea:focus {
+  border-color: var(--hdud-focus);
+  box-shadow: var(--hdud-focus-shadow);
+}
+
+/* LivingEcosystem helpers */
+.hdud-ecos-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 1100px) {
+  .hdud-ecos-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .hdud-ecos-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.hdud-ecos-item {
+  border: 1px solid var(--hdud-border);
+  border-radius: 14px;
+  padding: 12px;
+  background: var(--hdud-surface);
+  transition: transform 120ms ease, box-shadow 120ms ease, border-color 120ms ease;
+}
+
+.hdud-ecos-item[data-clickable="1"] {
+  cursor: pointer;
+}
+
+.hdud-ecos-item[data-clickable="1"]:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--hdud-shadow-1);
+  border-color: var(--hdud-accent-border);
+}
+
+.hdud-ecos-compact {
+  max-height: 340px;
+  overflow: hidden;
+  position: relative;
+}
+
+.hdud-ecos-fade {
+  pointer-events: none;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 72px;
+  background: linear-gradient(to bottom, transparent, var(--hdud-card));
+}
+
+/* Dashboard — scroll no body */
+.hdud-page-dashboard {
+  padding: 0;
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+}
+
+.hdud-container-dashboard {
+  max-width: 1400px;
+  margin: 0 auto;
+  height: auto;
+  min-height: 0;
+  overflow: visible;
+}
+
+/* =========================================================
+   HDUD — FEED KIT v1 (Series A ready)
+   ========================================================= */
+
+.hdud-muted-sm {
+  font-size: 13px;
+  opacity: 0.7;
+}
+
+.hdud-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 900;
+  border: 1px solid var(--hdud-border);
+  background: var(--hdud-surface-2);
+  color: var(--hdud-text);
+  white-space: nowrap;
+}
+
+.hdud-badge-soft {
+  opacity: 0.9;
+  background: color-mix(in srgb, var(--hdud-surface-2) 70%, transparent);
+}
+
+.hdud-badge-accent {
+  border-color: var(--hdud-accent-border);
+  background: var(--hdud-accent-bg);
+}
+
+.hdud-feed-list {
+  display: grid;
+  gap: 10px;
+}
+
+.hdud-feed-card {
+  padding: 14px;
+  cursor: pointer;
+  transition: transform 140ms ease, box-shadow 140ms ease, border-color 140ms ease;
+}
+
+.hdud-feed-card:hover,
+.hdud-feed-card:focus-within {
+  transform: translateY(-1px);
+  box-shadow: var(--hdud-shadow-2);
+  border-color: var(--hdud-accent-border);
+}
+
+.hdud-feed-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.hdud-feed-avatar {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 1px solid var(--hdud-border);
+  background: var(--hdud-surface-2);
+  overflow: hidden;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  transition: box-shadow 140ms ease;
+}
+
+.hdud-feed-card:hover .hdud-feed-avatar {
+  box-shadow: var(--hdud-shadow-1);
+}
+
+.hdud-feed-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.hdud-feed-avatar-fallback {
+  font-size: 13px;
+  font-weight: 950;
+  opacity: 0.85;
+}
+
+.hdud-feed-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.hdud-feed-meta {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.hdud-feed-who {
+  font-size: 13px;
+  font-weight: 950;
+  line-height: 1.2;
+}
+
+.hdud-feed-who-name {
+  opacity: 0.95;
+}
+
+.hdud-feed-who-verb {
+  opacity: 0.75;
+  font-weight: 850;
+}
+
+.hdud-feed-who-kind {
+  opacity: 0.95;
+}
+
+.hdud-feed-badges {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.hdud-feed-title {
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 950;
+  letter-spacing: -0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hdud-feed-preview {
+  margin-top: 6px;
+  font-size: 13px;
+  opacity: 0.78;
+  line-height: 1.35;
+}
+
+.hdud-feed-actions {
+  margin-top: 10px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.hdud-feed-cta {
+  flex: 0 0 auto;
+  display: grid;
+  gap: 8px;
+  justify-items: end;
+}
+
+/* skeleton */
+.hdud-feed-skeleton {
+  padding: 14px;
+  opacity: 0.85;
+}
+
+.hdud-feed-avatar-skel {
+  background: var(--hdud-surface-2);
+}
+
+.hdud-feed-line {
+  height: 12px;
+  border-radius: 8px;
+  background: var(--hdud-surface-2);
+}
+
+.hdud-feed-line-1 {
+  width: 68%;
+}
+
+.hdud-feed-line-2 {
+  width: 48%;
+  height: 10px;
+  opacity: 0.9;
+  margin-top: 8px;
+}
+
+.hdud-feed-cta-skel {
+  height: 34px;
+  width: 86px;
+  border-radius: 10px;
+  background: var(--hdud-surface-2);
+  border: 1px solid var(--hdud-border);
+}
+
+/* =========================================================
+   HDUD EXPERIENCE LANGUAGE — v1.1
+   Atmosfera, profundidade, motion e publicação viva.
+   Aditivo: não altera contratos, API, auth, CDN ou interações.
+   ========================================================= */
+
+:root {
+  --hdud-space-1: 4px;
+  --hdud-space-2: 8px;
+  --hdud-space-3: 12px;
+  --hdud-space-4: 16px;
+  --hdud-space-5: 20px;
+  --hdud-space-6: 24px;
+  --hdud-space-8: 32px;
+
+  --hdud-motion-fast: 140ms cubic-bezier(.2,.8,.2,1);
+  --hdud-motion-soft: 190ms cubic-bezier(.2,.8,.2,1);
+  --hdud-motion-slow: 280ms cubic-bezier(.16,1,.3,1);
+
+  --hdud-depth-publication:
+    0 18px 48px color-mix(in srgb, var(--hdud-shadow-2) 14%, transparent),
+    0 2px 10px color-mix(in srgb, var(--hdud-shadow-1) 9%, transparent);
+
+  --hdud-depth-publication-hover:
+    0 28px 80px color-mix(in srgb, var(--hdud-shadow-2) 22%, transparent),
+    0 8px 24px color-mix(in srgb, var(--hdud-shadow-1) 14%, transparent);
+
+  --hdud-light-narrative:
+    radial-gradient(520px 260px at 18% 0%, color-mix(in srgb, var(--hdud-accent-bg) 42%, transparent), transparent 66%),
+    radial-gradient(420px 240px at 92% 8%, color-mix(in srgb, var(--hdud-warn-bg) 22%, transparent), transparent 72%);
+
+  --hdud-border-atmospheric: color-mix(in srgb, var(--hdud-border) 62%, transparent);
+}
+
+@keyframes hdudSoftAppear {
+  from { opacity: 0; transform: translateY(8px) scale(.992); filter: blur(3px); }
+  to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+
+@keyframes hdudBreath {
+  0%, 100% { opacity: .72; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.035); }
+}
+
+
+/* =========================================================
+   HDUD ATMOSPHERE GLOBAL — v2
+   Camada cenográfica compartilhada por Dashboard, Feed,
+   Memórias, Capítulos, Livro e Configurações.
+   ========================================================= */
+.hdud-shell-atmosphere {
+  position: relative;
+  isolation: isolate;
+}
+
+.hdud-shell-atmosphere::before,
+.hdud-shell-atmosphere::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.hdud-shell-atmosphere::before {
+  background:
+    radial-gradient(900px 520px at 50% -8%, color-mix(in srgb, var(--hdud-surface) 58%, transparent), transparent 68%),
+    radial-gradient(820px 520px at 10% 4%, color-mix(in srgb, var(--hdud-accent-bg) 38%, transparent), transparent 72%),
+    radial-gradient(780px 480px at 92% 8%, color-mix(in srgb, var(--hdud-warn-bg) 30%, transparent), transparent 72%);
+  opacity: .84;
+}
+
+.hdud-shell-atmosphere::after {
+  background:
+    radial-gradient(circle at 50% 34%, transparent 0 16%, color-mix(in srgb, var(--hdud-primary-bg) 5%, transparent) 16.3% 16.8%, transparent 17.1% 29%, color-mix(in srgb, var(--hdud-primary-bg) 4%, transparent) 29.3% 29.8%, transparent 30.1% 43%, color-mix(in srgb, var(--hdud-primary-bg) 3%, transparent) 43.3% 43.8%, transparent 44.1%),
+    linear-gradient(180deg, rgba(255,255,255,.14), transparent 28%, transparent 100%);
+  opacity: .70;
+  mix-blend-mode: multiply;
+}
+
+html[data-hdud-palette="origem"] .hdud-shell-atmosphere::before {
+  background:
+    radial-gradient(980px 540px at 50% -6%, rgba(255,255,255,.62), transparent 68%),
+    radial-gradient(900px 560px at 8% 4%, rgba(200,154,71,.18), transparent 70%),
+    radial-gradient(820px 520px at 96% 8%, rgba(11,49,91,.07), transparent 74%),
+    radial-gradient(760px 470px at 50% 105%, rgba(232,217,195,.45), transparent 72%);
+  opacity: .95;
+}
+
+html[data-hdud-palette="jardim-vivo"] .hdud-shell-atmosphere::before {
+  background:
+    radial-gradient(900px 520px at 50% -6%, rgba(255,255,255,.48), transparent 68%),
+    radial-gradient(840px 520px at 10% 4%, rgba(46,160,90,.18), transparent 70%),
+    radial-gradient(760px 480px at 92% 8%, rgba(235,165,60,.15), transparent 72%);
+}
+
+html[data-hdud-palette="editorial"] .hdud-shell-atmosphere::before {
+  background:
+    radial-gradient(900px 520px at 50% -6%, rgba(255,255,255,.50), transparent 68%),
+    radial-gradient(860px 520px at 10% 4%, rgba(139,92,46,.15), transparent 70%),
+    radial-gradient(780px 480px at 92% 8%, rgba(25,25,25,.05), transparent 72%);
+}
+
+.hdud-shell-atmosphere > * {
+  position: relative;
+  z-index: 1;
+}
+
+.hdud-shell-main-scroll {
+  scroll-behavior: smooth;
+}
+
+.hdud-feed-card-viva {
+  animation: hdudSoftAppear var(--hdud-motion-slow) both;
+  will-change: transform, box-shadow, border-color;
+}
+
+.hdud-feed-card-viva::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--hdud-light-narrative);
+  opacity: .42;
+  mix-blend-mode: normal;
+}
+
+.hdud-feed-card-viva::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  border-radius: 29px;
+  pointer-events: none;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.46),
+    inset 0 -1px 0 rgba(255,255,255,.18);
+}
+
+.hdud-feed-card-viva:hover {
+  filter: saturate(1.015);
+}
+
+.hdud-feed-card-viva button:focus-visible,
+.hdud-dashboard-vivo button:focus-visible,
+.hdud-shell-atmosphere a:focus-visible,
+.hdud-shell-atmosphere button:focus-visible {
+  outline: 2px solid var(--hdud-focus-ring);
+  outline-offset: 3px;
+  box-shadow: var(--hdud-focus-shadow);
+}
+
+.hdud-dashboard-vivo {
+  animation: hdudSoftAppear 220ms cubic-bezier(.16,1,.3,1) both;
+}
+
+.hdud-dashboard-vivo [data-hdud-live-dot="true"],
+.hdud-shell-atmosphere [data-hdud-live-dot="true"] {
+  animation: hdudBreath 2.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hdud-feed-card-viva,
+  .hdud-dashboard-vivo,
+  .hdud-dashboard-vivo [data-hdud-live-dot="true"],
+  .hdud-shell-atmosphere [data-hdud-live-dot="true"] {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* =========================================================
+   HDUD Design System V3 — Tokens semânticos de atmosfera
+   Feed/Dashboard não usam mais cores emocionais fixas.
+   ========================================================= */
+:root {
+  --hdud-tone-accent: color-mix(in srgb, var(--hdud-accent-border) 82%, var(--hdud-primary-bg));
+  --hdud-tone-accent-text: color-mix(in srgb, var(--hdud-primary-bg) 78%, var(--hdud-text));
+  --hdud-tone-accent-border: color-mix(in srgb, var(--hdud-accent-border) 88%, transparent);
+  --hdud-tone-accent-soft: color-mix(in srgb, var(--hdud-accent-bg) 86%, var(--hdud-surface));
+  --hdud-tone-accent-soft-2: color-mix(in srgb, var(--hdud-accent-bg) 62%, var(--hdud-surface-2));
+  --hdud-tone-card-bg: linear-gradient(180deg, color-mix(in srgb, var(--hdud-surface) 98%, transparent), color-mix(in srgb, var(--hdud-surface-2) 96%, transparent));
+  --hdud-tone-page-bg: color-mix(in srgb, var(--hdud-surface) 98%, transparent);
+  --hdud-tone-panel-bg: linear-gradient(180deg, color-mix(in srgb, var(--hdud-surface) 99%, transparent), color-mix(in srgb, var(--hdud-surface-2) 96%, transparent));
+  --hdud-tone-soft-hover: color-mix(in srgb, var(--hdud-hover) 80%, transparent);
+  --hdud-tone-muted-strong: color-mix(in srgb, var(--hdud-text) 72%, transparent);
+  --hdud-tone-muted-title: color-mix(in srgb, var(--hdud-text) 84%, transparent);
+}
+
+html[data-hdud-palette="origem"] {
+  --hdud-tone-accent: #c89a47;
+  --hdud-tone-accent-text: #0b315b;
+  --hdud-tone-accent-border: rgba(200,154,71,.42);
+  --hdud-tone-accent-soft: rgba(255,248,235,.96);
+  --hdud-tone-accent-soft-2: rgba(247,239,228,.94);
+}
+
+html[data-hdud-palette="jardim-vivo"] {
+  --hdud-tone-accent: #2ea05a;
+  --hdud-tone-accent-text: #166534;
+  --hdud-tone-accent-border: rgba(46,160,90,.34);
+  --hdud-tone-accent-soft: rgba(236,253,245,.95);
+  --hdud-tone-accent-soft-2: rgba(220,252,231,.86);
+}
+
+html[data-hdud-palette="editorial"] {
+  --hdud-tone-accent: #8b5c2e;
+  --hdud-tone-accent-text: #4a3524;
+  --hdud-tone-accent-border: rgba(139,92,46,.34);
+  --hdud-tone-accent-soft: rgba(255,250,242,.96);
+  --hdud-tone-accent-soft-2: rgba(245,238,226,.92);
+}
+
+html[data-hdud-palette="aurora"] {
+  --hdud-tone-accent: #8c5aff;
+  --hdud-tone-accent-text: #4c1d95;
+  --hdud-tone-accent-border: rgba(140,90,255,.34);
+  --hdud-tone-accent-soft: rgba(248,246,255,.97);
+  --hdud-tone-accent-soft-2: rgba(235,229,255,.90);
+}
+
+html[data-hdud-palette="terra"] {
+  --hdud-tone-accent: #a16207;
+  --hdud-tone-accent-text: #663c16;
+  --hdud-tone-accent-border: rgba(161,98,7,.34);
+  --hdud-tone-accent-soft: rgba(255,247,237,.97);
+  --hdud-tone-accent-soft-2: rgba(254,235,211,.90);
+}
+
+html[data-hdud-palette="noturno"] {
+  --hdud-tone-accent: #d4a856;
+  --hdud-tone-accent-text: #f8e7bd;
+  --hdud-tone-accent-border: rgba(212,168,86,.38);
+  --hdud-tone-accent-soft: rgba(212,168,86,.12);
+  --hdud-tone-accent-soft-2: rgba(212,168,86,.08);
+  --hdud-tone-card-bg: linear-gradient(180deg, color-mix(in srgb, var(--hdud-surface) 98%, transparent), color-mix(in srgb, var(--hdud-surface-2) 96%, transparent));
+  --hdud-tone-page-bg: color-mix(in srgb, var(--hdud-surface) 98%, transparent);
+  --hdud-tone-panel-bg: linear-gradient(180deg, color-mix(in srgb, var(--hdud-surface) 98%, transparent), color-mix(in srgb, var(--hdud-surface-2) 95%, transparent));
+}

@@ -1,7 +1,13 @@
-﻿// C:\HDUD_DATA\hdud-web-app\src\pages\FeedPage.tsx
+// C:\HDUD_DATA\hdud-web-app\src\pages\FeedPage.tsx
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
+import { useNavigate } from "react-router-dom";
+import { createPortal } from "react-dom";
 import HdudFeedCard from "../components/feed/HdudFeedCard";
+import {
+  EditorialPanel,
+  EditorialSection,
+} from "../components/hes";
 
 /* =========================
    TOKEN
@@ -38,12 +44,12 @@ function buildImage(url?: string | null) {
   const clean = String(url).trim();
   if (!clean) return null;
 
-  if (clean.includes("/cdn/memories/") && !clean.includes("variant=")) {
-    return `${clean}?variant=feed`;
+  if (clean.includes("/cdn/memories/")) {
+    return clean.replace(/[?&]variant=[^&#]*/i, "").replace(/[?&]$/, "").replace("?&", "?");
   }
 
-  if (/\/cdn\/memory-media\/\d+\/memory_\d+\/media_\d+\/(original|thumb)$/i.test(clean)) {
-    return clean.replace(/\/(original|thumb)$/i, "/feed");
+  if (/\/cdn\/memory-media\/\d+\/memory_\d+\/media_\d+\/(feed|thumb)$/i.test(clean)) {
+    return clean.replace(/\/(feed|thumb)$/i, "/original");
   }
 
   return clean;
@@ -53,45 +59,33 @@ function buildImage(url?: string | null) {
    TYPES
 ========================= */
 
-type InteractionAuthor = {
-  author_id?: number | null;
-  author_name?: string | null;
-  author_code?: string | null;
-  created_at?: string | null;
-  content?: string | null;
-  share_id?: number | null;
-  comment_id?: number | null;
-  reaction_id?: number | null;
-  shared_to_author_id?: number | null;
-  shared_to_author_name?: string | null;
-  shared_to_author_code?: string | null;
+type SourceType = "MEMORY" | "CHAPTER" | "BOOK";
+type FeedFilter = "ALL" | SourceType;
+
+type Counts = {
+  likes?: number;
+  comments?: number;
+  shares?: number;
 };
 
-type InteractionPayload = {
-  ok?: boolean;
-  target_type?: "MEMORY" | "CHAPTER";
-  target_id?: number;
-  likes?: InteractionAuthor[];
-  comments?: InteractionAuthor[];
-  shares?: InteractionAuthor[];
-  counts?: {
-    likes?: number;
-    comments?: number;
-    shares?: number;
-  };
-};
-
-type ModalKind = "likes" | "comments" | "shares";
-
-type InteractionModal = {
-  open: boolean;
-  loading: boolean;
-  error: string | null;
-  kind: ModalKind;
-  title: string;
-  sourceType: "MEMORY" | "CHAPTER";
+type FeedCardModel = {
+  key: string;
+  sourceType: SourceType;
   sourceId: number;
-  data: InteractionPayload | null;
+  title: string;
+  content: string;
+  createdAt: string | null;
+  imageUrl: string | null;
+  authorId: number | null;
+  authorName: string;
+  counts: Counts;
+  likedByMe: boolean;
+  commentsPreview: any[];
+  isOwner: boolean;
+  isConnection: boolean;
+  isFromNetwork: boolean;
+  social: any;
+  chapterDetail: { body: string; memories: any[] } | null;
 };
 
 /* =========================
@@ -101,10 +95,6 @@ type InteractionModal = {
 function n(value: any) {
   const x = Number(value || 0);
   return Number.isFinite(x) ? x : 0;
-}
-
-function labelPlural(value: number, one: string, many: string) {
-  return value === 1 ? one : many;
 }
 
 function safeDateMs(value?: string | null) {
@@ -144,35 +134,429 @@ function formatRelativePtBR(value?: string | null) {
   return `há ${year}a`;
 }
 
-function formatAuthorName(value?: string | null) {
-  const s = String(value || "").trim();
-  return s || "Autor";
+function labelByType(type: SourceType) {
+  if (type === "CHAPTER") return "Capítulo";
+  if (type === "BOOK") return "Livro";
+  return "Memória";
 }
 
-function getModalTitle(kind: ModalKind) {
-  if (kind === "likes") return "Quem curtiu";
-  if (kind === "comments") return "Comentários";
-  return "Quem compartilhou";
+function pluralLabelByFilter(type: FeedFilter) {
+  if (type === "CHAPTER") return "Capítulos";
+  if (type === "BOOK") return "Livros";
+  if (type === "MEMORY") return "Memórias";
+  return "Tudo";
 }
 
-function getModalItems(data: InteractionPayload | null, kind: ModalKind) {
-  if (!data) return [];
-  if (kind === "likes") return Array.isArray(data.likes) ? data.likes : [];
-  if (kind === "comments") return Array.isArray(data.comments) ? data.comments : [];
-  return Array.isArray(data.shares) ? data.shares : [];
+function emptyLabelByFilter(type: FeedFilter) {
+  if (type === "CHAPTER") return "capítulo publicado";
+  if (type === "BOOK") return "livro publicado";
+  if (type === "MEMORY") return "memória publicada";
+  return "publicação";
+}
+
+function iconByType(type: SourceType) {
+  if (type === "CHAPTER") return "▤";
+  if (type === "BOOK") return "▥";
+  return "▧";
+}
+
+function scoreCard(card: FeedCardModel) {
+  return n(card.counts?.likes) + n(card.counts?.comments) * 2 + n(card.counts?.shares) * 3;
+}
+
+function interactionLine(counts: Counts) {
+  const likes = n(counts.likes);
+  const comments = n(counts.comments);
+  const shares = n(counts.shares);
+  const total = likes + comments + shares;
+
+  if (total <= 0) return "Ainda sem ecos sociais.";
+
+  return `${likes} curtidas · ${comments} comentários · ${shares} compartilhamentos`;
+}
+
+function normalizeSourceType(value: any, item?: any): SourceType {
+  const s = String(value || "").trim().toUpperCase();
+  const meta = item?.meta || {};
+
+  // O contrato pode variar entre type/item_type/meta.type.
+  // Os identificadores são a última fonte de verdade para impedir
+  // que um capítulo seja normalizado silenciosamente como memória.
+  if (
+    s === "CHAPTER" ||
+    s === "CAPÍTULO" ||
+    s === "CAPITULO" ||
+    Number(item?.chapter_id || meta?.chapter_id || 0) > 0
+  ) return "CHAPTER";
+
+  if (
+    s === "BOOK" ||
+    s === "LIVRO" ||
+    Number(item?.book_id || meta?.book_id || 0) > 0
+  ) return "BOOK";
+
+  return "MEMORY";
+}
+
+function getActivityAt(item: any) {
+  const meta = item?.meta || {};
+  return (
+    meta.published_at ||
+    meta.activity_at ||
+    item?.published_at ||
+    item?.publishedAt ||
+    item?.activity_at ||
+    item?.date ||
+    item?.created_at ||
+    null
+  );
+}
+
+function normalizeFeedItem(item: any): FeedCardModel {
+  const meta = item?.meta || {};
+  const sourceType = normalizeSourceType(item?.type || item?.item_type || meta?.type, item);
+  const sourceId = Number(item?.source_id || item?.sourceId || item?.memory_id || item?.chapter_id || item?.book_id || item?.id || 0);
+  const createdAt = getActivityAt(item);
+
+  return {
+    key: `${sourceType}_${sourceId}_${createdAt || "no-date"}`,
+    sourceType,
+    sourceId,
+    title: String(item?.title || meta?.title || "Publicação sem título"),
+    content: String(item?.content || meta?.content || item?.body || meta?.body || item?.summary || meta?.summary || item?.preview || meta?.preview || ""),
+    createdAt,
+    imageUrl: buildImage(item?.photoUrl || item?.photo_url || meta?.photo_url || meta?.image_url || meta?.media?.feed_url || null),
+    authorId: Number(item?.authorId || item?.author_id || meta?.author_id || 0) || null,
+    authorName: item?.authorName || item?.author_name || meta?.author_name || "Autor",
+    counts: meta?.counts || item?.counts || {
+      likes: 0,
+      comments: 0,
+      shares: 0,
+    },
+    likedByMe: Boolean(meta?.liked_by_me || item?.liked_by_me),
+    commentsPreview: Array.isArray(meta?.comments_preview) ? meta.comments_preview : Array.isArray(item?.comments_preview) ? item.comments_preview : [],
+    isOwner: Boolean(item?.isOwner ?? item?.is_owner ?? true),
+    isConnection: Boolean(item?.isConnection ?? item?.is_connection ?? false),
+    isFromNetwork: Boolean(item?.isFromNetwork ?? item?.is_from_network ?? false),
+    social: meta?.social || item?.social || null,
+    chapterDetail:
+      sourceType === "CHAPTER"
+        ? {
+            body: String(meta?.chapter_body || item?.chapter_body || item?.body || meta?.body || ""),
+            memories: Array.isArray(meta?.chapter_memories)
+              ? meta.chapter_memories
+              : Array.isArray(item?.chapter_memories)
+                ? item.chapter_memories
+                : [],
+          }
+        : null,
+  };
+}
+
+/* =========================
+   FEED SUPPORT UI
+========================= */
+
+function FeedToolbar({
+  active,
+  counts,
+  refreshing = false,
+  onChange,
+  onRefresh,
+  mode = "author",
+}: {
+  active: FeedFilter;
+  counts: Record<FeedFilter, number>;
+  refreshing?: boolean;
+  onChange: (value: FeedFilter) => void;
+  onRefresh?: () => Promise<void> | void;
+  mode?: FeedPageMode;
+}) {
+  const items: FeedFilter[] = ["ALL", "MEMORY", "CHAPTER", "BOOK"];
+
+  return (
+    <EditorialPanel variant="soft" radius={24} padding="12px">
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 12,
+          flexWrap: "wrap",
+        }}
+      >
+        <div style={{ minWidth: 0 }}>
+          <div style={{ color: "var(--hdud-text)", fontSize: 14, fontWeight: 980, letterSpacing: "-0.03em" }}>
+            {mode === "network" ? "Mesa editorial do Dashboard" : mode === "profile" ? "Publicações deste autor" : "Mesa editorial do Feed"}
+          </div>
+          <div style={{ marginTop: 3, color: "var(--hdud-muted)", fontSize: 12, fontWeight: 800 }}>
+            {mode === "network"
+              ? "Publicações e ecos reais das suas conexões, no mesmo padrão editorial do Feed."
+              : mode === "profile"
+                ? "Memórias, capítulos e livros que este autor tornou públicos."
+                : "Suas memórias e capítulos publicados, com reações e comentários reais."}
+          </div>
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}>
+          {items.map((item) => {
+            const selected = active === item;
+            return (
+              <button
+                key={item}
+                type="button"
+                onClick={() => onChange(item)}
+                style={{
+                  appearance: "none",
+                  border: selected
+                    ? "1px solid color-mix(in srgb, var(--hdud-tone-accent) 34%, var(--hdud-border))"
+                    : "1px solid color-mix(in srgb, var(--hdud-border) 74%, transparent)",
+                  background: selected
+                    ? "linear-gradient(180deg, var(--hdud-tone-accent-soft), var(--hdud-tone-accent-soft-2))"
+                    : "var(--hdud-tone-page-bg)",
+                  color: selected ? "var(--hdud-tone-accent-text)" : "var(--hdud-text)",
+                  borderRadius: 999,
+                  padding: "10px 13px",
+                  fontSize: 12,
+                  fontWeight: 950,
+                  cursor: "pointer",
+                  boxShadow: selected ? "inset 0 1px 0 rgba(255,255,255,0.68)" : "none",
+                }}
+              >
+                {pluralLabelByFilter(item)} · {counts[item]}
+              </button>
+            );
+          })}
+
+          {onRefresh ? (
+            <button
+              type="button"
+              onClick={() => void onRefresh()}
+              disabled={refreshing}
+              style={{
+                appearance: "none",
+                border: "1px solid color-mix(in srgb, var(--hdud-border) 74%, transparent)",
+                background: "var(--hdud-tone-page-bg)",
+                color: "var(--hdud-text)",
+                borderRadius: 999,
+                padding: "10px 14px",
+                fontSize: 12,
+                fontWeight: 950,
+                cursor: refreshing ? "default" : "pointer",
+                opacity: refreshing ? 0.72 : 1,
+              }}
+            >
+              {refreshing ? "Atualizando…" : "↻ Atualizar"}
+            </button>
+          ) : null}
+        </div>
+      </div>
+    </EditorialPanel>
+  );
+}
+
+function PresenceIcon({ type }: { type: SourceType }) {
+  return (
+    <div
+      aria-hidden
+      style={{
+        width: 54,
+        height: 54,
+        minWidth: 54,
+        borderRadius: 999,
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        background:
+          "radial-gradient(circle at 35% 24%, color-mix(in srgb, var(--hdud-accent-bg) 86%, var(--hdud-surface)), transparent 70%), linear-gradient(180deg, color-mix(in srgb, var(--hdud-success-bg) 80%, var(--hdud-surface)), color-mix(in srgb, var(--hdud-surface) 96%, var(--hdud-surface)))",
+        border: "1px solid color-mix(in srgb, var(--hdud-success-border) 72%, var(--hdud-border))",
+        color: "var(--hdud-tone-accent-text)",
+        fontSize: 24,
+        fontWeight: 950,
+        boxShadow: "inset 0 1px 0 rgba(255,255,255,0.82), 0 12px 22px color-mix(in srgb, var(--hdud-shadow-1) 9%, transparent)",
+      }}
+    >
+      {iconByType(type)}
+    </div>
+  );
+}
+
+function PresenceRow({
+  label,
+  item,
+  fallback,
+}: {
+  label: string;
+  item?: FeedCardModel | null;
+  fallback: string;
+}) {
+  if (!item) {
+    return (
+      <EditorialPanel variant="empty" radius={18} padding={16}>
+        <div style={{ color: "var(--hdud-muted)", fontSize: 13, fontWeight: 850, lineHeight: 1.45 }}>
+          {fallback}
+        </div>
+      </EditorialPanel>
+    );
+  }
+
+  return (
+    <EditorialPanel variant="soft" radius={20} padding="14px 14px">
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "auto minmax(0, 1fr) auto",
+          gap: 14,
+          alignItems: "center",
+        }}
+      >
+        <PresenceIcon type={item.sourceType} />
+
+        <div style={{ minWidth: 0 }}>
+          <div style={{ color: "var(--hdud-muted)", fontSize: 12, fontWeight: 850 }}>{label}</div>
+
+          <div
+            style={{
+              marginTop: 4,
+              color: "var(--hdud-text)",
+              fontSize: 14,
+              fontWeight: 980,
+              lineHeight: 1.22,
+              letterSpacing: "-0.02em",
+              whiteSpace: "normal",
+            }}
+            title={item.title}
+          >
+            {item.title || `${labelByType(item.sourceType)} publicada`}
+          </div>
+
+          <div style={{ marginTop: 6, color: "var(--hdud-muted)", fontSize: 12, fontWeight: 800 }}>
+            Publicado {formatRelativePtBR(item.createdAt)}
+          </div>
+        </div>
+
+        <div aria-hidden style={{ color: "color-mix(in srgb, var(--hdud-text) 72%, transparent)", fontSize: 26, lineHeight: 1, fontWeight: 650 }}>
+          ›
+        </div>
+      </div>
+    </EditorialPanel>
+  );
+}
+
+function PulseRow({ item, index }: { item: FeedCardModel; index: number }) {
+  return (
+    <EditorialPanel variant="soft" radius={18} padding="13px 14px">
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "minmax(0, 1fr) auto",
+          gap: 10,
+          alignItems: "center",
+        }}
+      >
+        <div style={{ minWidth: 0 }}>
+          <div style={{ color: "var(--hdud-muted)", fontSize: 11, fontWeight: 950 }}>
+            #{index + 1} · {labelByType(item.sourceType)}
+          </div>
+
+          <div
+            style={{
+              marginTop: 6,
+              color: "var(--hdud-text)",
+              fontSize: 14,
+              fontWeight: 980,
+              lineHeight: 1.22,
+              whiteSpace: "normal",
+            }}
+            title={item.title}
+          >
+            {item.title || "Publicação sem título"}
+          </div>
+
+          <div style={{ marginTop: 7, color: "var(--hdud-muted)", fontSize: 11, fontWeight: 850, lineHeight: 1.35 }}>
+            {interactionLine(item.counts)}
+          </div>
+        </div>
+
+        <div aria-hidden style={{ color: "color-mix(in srgb, var(--hdud-text) 72%, transparent)", fontSize: 24, fontWeight: 650 }}>
+          ›
+        </div>
+      </div>
+    </EditorialPanel>
+  );
+}
+
+function EditorialNote({ title, body }: { title: string; body: string }) {
+  return (
+    <EditorialPanel variant="soft" radius={22} padding="16px 16px">
+      <div style={{ display: "grid", gap: 6 }}>
+        <div style={{ color: "var(--hdud-text)", fontSize: 13, fontWeight: 980, letterSpacing: "-0.02em" }}>{title}</div>
+        <div style={{ color: "var(--hdud-muted)", fontSize: 13, fontWeight: 800, lineHeight: 1.48 }}>{body}</div>
+      </div>
+    </EditorialPanel>
+  );
+}
+
+function FeedSkeleton() {
+  return (
+    <EditorialPanel variant="empty" radius={24} padding={24}>
+      <div style={{ display: "grid", gap: 14 }}>
+        {[0, 1, 2].map((item) => (
+          <div
+            key={item}
+            style={{
+              height: item === 0 ? 24 : 16,
+              maxWidth: item === 0 ? 360 : item === 1 ? 520 : 440,
+              borderRadius: 999,
+              background: "linear-gradient(90deg, color-mix(in srgb, var(--hdud-border) 52%, transparent), color-mix(in srgb, var(--hdud-surface) 88%, transparent), color-mix(in srgb, var(--hdud-border) 44%, transparent))",
+            }}
+          />
+        ))}
+        <div style={{ color: "var(--hdud-muted)", fontSize: 13, fontWeight: 850, marginTop: 4 }}>
+          Carregando publicações reais…
+        </div>
+      </div>
+    </EditorialPanel>
+  );
 }
 
 /* =========================
    COMPONENT
 ========================= */
 
-export default function FeedPage() {
+export type FeedPageMode = "author" | "network" | "profile";
+
+export type ProfileFeedHeaderContext = {
+  activeFilter: FeedFilter;
+  counts: Record<FeedFilter, number>;
+  refreshing: boolean;
+  setActiveFilter: (value: FeedFilter) => void;
+  refresh: () => Promise<void> | void;
+};
+
+type FeedPageProps = {
+  mode?: FeedPageMode;
+  targetAuthorId?: number | null;
+  renderProfileHeader?: (context: ProfileFeedHeaderContext) => ReactNode;
+};
+
+function getCurrentAuthorId(): number | null {
+  const raw = localStorage.getItem("author_id") || localStorage.getItem("HDUD_AUTHOR_ID");
+  const value = Number(raw || 0);
+  return Number.isInteger(value) && value > 0 ? value : null;
+}
+
+export default function FeedPage({ mode = "author", targetAuthorId = null, renderProfileHeader }: FeedPageProps) {
   const [feed, setFeed] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [modal, setModal] = useState<InteractionModal | null>(null);
-
+  const [activeFilter, setActiveFilter] = useState<FeedFilter>("ALL");
+  const [networkLimit, setNetworkLimit] = useState(20);
+  const [networkHasMore, setNetworkHasMore] = useState(false);
   const token = getToken();
+  const navigate = useNavigate();
+  const currentAuthorId = getCurrentAuthorId();
+  const [dashboardRailTarget, setDashboardRailTarget] = useState<HTMLElement | null>(null);
 
   const load = useCallback(async () => {
     if (!token) return;
@@ -181,7 +565,10 @@ export default function FeedPage() {
     setRefreshing(true);
 
     try {
-      const res = await fetch(buildUrl("/feed?scope=author&limit=24"), {
+      const scope = mode === "network" ? "dashboard" : mode === "profile" ? "author_profile" : "author";
+      const requestLimit = mode === "network" ? networkLimit : 36;
+      const targetQuery = mode === "profile" && targetAuthorId ? `&author_id=${encodeURIComponent(String(targetAuthorId))}` : "";
+      const res = await fetch(buildUrl(`/feed?scope=${scope}&limit=${requestLimit}${targetQuery}`), {
         headers: {
           Authorization: `Bearer ${token}`,
         },
@@ -196,6 +583,10 @@ export default function FeedPage() {
       } else {
         setFeed([]);
       }
+
+      if (mode === "network") {
+        setNetworkHasMore(Boolean(data?.meta?.has_more));
+      }
     } catch (e) {
       console.error(e);
       setFeed([]);
@@ -203,118 +594,61 @@ export default function FeedPage() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [token, feed.length]);
-
-  const openInteractionModal = useCallback(
-    async ({
-      kind,
-      sourceType,
-      sourceId,
-      title,
-    }: {
-      kind: ModalKind;
-      sourceType: "MEMORY" | "CHAPTER";
-      sourceId: number;
-      title: string;
-    }) => {
-      if (!token) return;
-
-      setModal({
-        open: true,
-        loading: true,
-        error: null,
-        kind,
-        title,
-        sourceType,
-        sourceId,
-        data: null,
-      });
-
-      try {
-        const params = new URLSearchParams({
-          target_type: sourceType,
-          target_id: String(sourceId),
-        });
-
-        const res = await fetch(buildUrl(`/feed/interactions?${params.toString()}`), {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        });
-
-        const data = (await res.json()) as InteractionPayload;
-
-        if (!res.ok || !data?.ok) {
-          throw new Error("Não foi possível carregar as interações desta publicação.");
-        }
-
-        setModal({
-          open: true,
-          loading: false,
-          error: null,
-          kind,
-          title,
-          sourceType,
-          sourceId,
-          data,
-        });
-      } catch (e: any) {
-        setModal({
-          open: true,
-          loading: false,
-          error: e?.message || "Não foi possível carregar as interações desta publicação.",
-          kind,
-          title,
-          sourceType,
-          sourceId,
-          data: null,
-        });
-      }
-    },
-    [token]
-  );
+  }, [token, mode, networkLimit, targetAuthorId]);
 
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
 
-  const cards = useMemo(() => {
-    return (feed || []).map((item: any) => {
-      const meta = item.meta || {};
+  useEffect(() => {
+    if (mode !== "network") return;
+    setNetworkLimit(20);
+    setNetworkHasMore(false);
+  }, [mode]);
 
-      return {
-        key: `${item.type}_${item.source_id}`,
-        sourceType: item.type?.toUpperCase(),
-        sourceId: Number(item.source_id),
-        title: item.title,
-        content: meta.preview || "",
-        createdAt: meta.activity_at || item.date,
-        imageUrl: buildImage(item.photoUrl || meta.photo_url || null),
-        authorName: item.authorName || meta.author_name || "Autor",
-        counts: meta.counts || {
-          likes: 0,
-          comments: 0,
-          shares: 0,
-        },
-        likedByMe: meta.liked_by_me || false,
-        commentsPreview: meta.comments_preview || [],
-        isOwner: true,
-        isConnection: false,
-        isFromNetwork: false,
-        social: meta.social || null,
-      };
-    });
+  useEffect(() => {
+    if (mode !== "network") {
+      setDashboardRailTarget(null);
+      return;
+    }
+
+    const resolveTarget = () => {
+      setDashboardRailTarget(document.getElementById("hdud-dashboard-editorial-rail-slot"));
+    };
+
+    resolveTarget();
+    const frame = window.requestAnimationFrame(resolveTarget);
+    return () => window.cancelAnimationFrame(frame);
+  }, [mode]);
+
+
+  const cards = useMemo(() => {
+    return (feed || [])
+      .map(normalizeFeedItem)
+      .filter((item) => item.sourceId > 0)
+      .sort((a, b) => {
+        const bm = safeDateMs(b.createdAt) || 0;
+        const am = safeDateMs(a.createdAt) || 0;
+        return bm - am;
+      });
   }, [feed]);
 
-  const summary = useMemo(() => {
-    const top = [...cards]
-      .map((c) => ({
-        ...c,
-        score: n(c.counts?.likes) + n(c.counts?.comments) * 2 + n(c.counts?.shares) * 3,
-      }))
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 3);
+  const filteredCards = useMemo(() => {
+    if (activeFilter === "ALL") return cards;
+    return cards.filter((card) => card.sourceType === activeFilter);
+  }, [cards, activeFilter]);
 
+  const filterCounts = useMemo<Record<FeedFilter, number>>(
+    () => ({
+      ALL: cards.length,
+      MEMORY: cards.filter((c) => c.sourceType === "MEMORY").length,
+      CHAPTER: cards.filter((c) => c.sourceType === "CHAPTER").length,
+      BOOK: cards.filter((c) => c.sourceType === "BOOK").length,
+    }),
+    [cards]
+  );
+
+  const summary = useMemo(() => {
     const totals = cards.reduce(
       (acc, c) => ({
         likes: acc.likes + n(c.counts?.likes),
@@ -324,377 +658,269 @@ export default function FeedPage() {
       { likes: 0, comments: 0, shares: 0 }
     );
 
-    return { top, totals };
+    const top = [...cards]
+      .map((c) => ({
+        ...c,
+        score: scoreCard(c),
+      }))
+      .sort((a, b) => b.score - a.score || (safeDateMs(b.createdAt) || 0) - (safeDateMs(a.createdAt) || 0))
+      .slice(0, 3);
+
+    const lastMemory = cards.find((c) => c.sourceType === "MEMORY") || null;
+    const lastChapter = cards.find((c) => c.sourceType === "CHAPTER") || null;
+    const lastBook = cards.find((c) => c.sourceType === "BOOK") || null;
+    const lastPublication = cards[0] || null;
+
+    return { totals, top, lastMemory, lastChapter, lastBook, lastPublication };
   }, [cards]);
 
-  const modalItems = getModalItems(modal?.data || null, modal?.kind || "likes");
+  const activeLabel = pluralLabelByFilter(activeFilter);
+
+  const aside = mode === "network" ? (
+    <div
+      data-hdud-feed-aside-flow="network-compact"
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: 0,
+        minWidth: 0,
+      }}
+    >
+      <EditorialSection title="Mais ecoadas">
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          {summary.top.length ? (
+            summary.top.map((item, index) => <PulseRow key={`${item.key}-${index}`} item={item} index={index} />)
+          ) : (
+            <EditorialPanel variant="empty" radius={18} padding={16}>
+              <div style={{ color: "var(--hdud-muted)", fontSize: 13, fontWeight: 850, lineHeight: 1.45 }}>
+                As publicações mais ecoadas aparecerão aqui quando houver interação real.
+              </div>
+            </EditorialPanel>
+          )}
+        </div>
+      </EditorialSection>
+    </div>
+  ) : (
+    <div
+      data-hdud-feed-aside-flow="normal"
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: 0,
+        minWidth: 0,
+      }}
+    >
+      <EditorialSection title="IA Editorial">
+        <EditorialNote
+          title="Leitura do momento narrativo"
+          body={
+            cards.length
+              ? `O Feed possui ${cards.length} publicações reais do autor. A curadoria visual está filtrada em ${activeLabel.toLowerCase()}.`
+              : "O Feed ainda está em silêncio. Quando o autor publicar memórias ou capítulos, este painel passa a refletir atividade real."
+          }
+        />
+      </EditorialSection>
+
+      <EditorialSection title="Presença viva">
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <PresenceRow
+            label="Última publicação"
+            item={summary.lastPublication}
+            fallback="A última publicação real aparecerá aqui como página viva."
+          />
+          <PresenceRow
+            label="Última memória"
+            item={summary.lastMemory}
+            fallback="Quando uma memória for publicada, ela aparecerá aqui como presença viva."
+          />
+          <PresenceRow
+            label="Último capítulo"
+            item={summary.lastChapter}
+            fallback="Quando um capítulo for publicado, ele aparecerá aqui como continuidade narrativa."
+          />
+          <PresenceRow
+            label="Último livro"
+            item={summary.lastBook}
+            fallback="Quando um livro entrar no ecossistema, ele aparecerá aqui como legado em movimento."
+          />
+        </div>
+      </EditorialSection>
+
+      <EditorialSection title="Ritmo editorial">
+        <EditorialPanel>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 10 }}>
+            <MetricBox value={summary.totals.likes} label="Curtidas" />
+            <MetricBox value={summary.totals.comments} label="Comentários" />
+            <MetricBox value={summary.totals.shares} label="Compart." />
+          </div>
+        </EditorialPanel>
+      </EditorialSection>
+
+      <EditorialSection title="Mais ecoadas">
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          {summary.top.length ? (
+            summary.top.map((item, index) => <PulseRow key={`${item.key}-${index}`} item={item} index={index} />)
+          ) : (
+            <EditorialPanel variant="empty" radius={18} padding={16}>
+              <div style={{ color: "var(--hdud-muted)", fontSize: 13, fontWeight: 850, lineHeight: 1.45 }}>
+                As publicações mais ecoadas aparecerão aqui quando houver interação real.
+              </div>
+            </EditorialPanel>
+          )}
+        </div>
+      </EditorialSection>
+    </div>
+  );
 
   return (
-    <>
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "minmax(0, 610px) minmax(250px, 292px)",
-          gap: 18,
-          alignItems: "start",
-          justifyContent: "center",
-          width: "100%",
-          maxWidth: 930,
-          margin: "0 auto",
-          boxSizing: "border-box",
-          padding: "0",
-        }}
-      >
-        <main style={{ display: "flex", flexDirection: "column", gap: 18, minWidth: 0, width: "100%", maxWidth: 610 }}>
-          <div
-            style={{
-              padding: "18px 18px 16px",
-              borderRadius: 22,
-              border: "1px solid color-mix(in srgb, var(--hdud-border) 78%, transparent)",
-              background:
-                "radial-gradient(420px 160px at 8% 0%, color-mix(in srgb, var(--hdud-accent-bg) 38%, transparent), transparent 72%), linear-gradient(180deg, color-mix(in srgb, var(--hdud-surface) 98%, #ffffff), color-mix(in srgb, var(--hdud-surface-2) 96%, #ffffff))",
-              boxShadow: "0 18px 44px color-mix(in srgb, var(--hdud-shadow-2) 11%, transparent), inset 0 1px 0 rgba(255,255,255,0.34)",
-              display: "flex",
-              justifyContent: "space-between",
-              gap: 12,
-            }}
-          >
-            <div>
-              <div style={{ fontWeight: 980, fontSize: 20, letterSpacing: "-0.055em", lineHeight: 1.05 }}>Feed — o presente narrativo</div>
+    <div
+      data-hdud-feed-hes-completion="004.6.5"
+      data-hdud-feed-scroll="single-page-flow"
+      style={{
+        width: "100%",
+        display: "grid",
+        gridTemplateColumns: mode === "network" || mode === "profile" ? "minmax(0, 1fr)" : "minmax(0, 1fr) minmax(320px, 0.58fr)",
+        gap: 28,
+        alignItems: "start",
+      }}
+    >
+      <style>{`
+        @media (max-width: 1180px) {
+          [data-hdud-feed-hes-completion="004.6.5"] {
+            grid-template-columns: 1fr !important;
+          }
+        }
+      `}</style>
 
-              <div style={{ marginTop: 5, fontSize: 13, opacity: 0.72, fontWeight: 750 }}>Aqui a história humana está viva.</div>
-              <div style={{ marginTop: 10, display: "flex", flexWrap: "wrap", gap: 8, fontSize: 11, fontWeight: 900, color: "var(--hdud-muted)" }}>
-                <span>{cards.length} publicações reais</span>
-                <span>•</span>
-                <span>{summary.totals.likes + summary.totals.comments + summary.totals.shares} ecos sociais</span>
-              </div>
-            </div>
+      <main style={{ minWidth: 0, display: "grid", gap: 20 }}>
+        {mode === "profile" && renderProfileHeader ? (
+          renderProfileHeader({
+            activeFilter,
+            counts: filterCounts,
+            refreshing,
+            setActiveFilter,
+            refresh: load,
+          })
+        ) : mode !== "network" ? (
+          <EditorialSection>
+            <FeedToolbar active={activeFilter} counts={filterCounts} refreshing={refreshing} onChange={setActiveFilter} onRefresh={load} mode={mode} />
+          </EditorialSection>
+        ) : null}
 
-            <button className="hdud-btn" onClick={load} disabled={refreshing}>
-              {refreshing ? "Atualizando…" : "Atualizar"}
-            </button>
-          </div>
-
-          {cards.map((c) => (
+        <EditorialSection title={mode === "network" || mode === "profile" ? undefined : "Publicações editoriais"}>
+        <div style={{ display: "grid", gap: 22 }}>
+          {filteredCards.map((c) => (
             <HdudFeedCard
               key={c.key}
               sourceType={c.sourceType}
               sourceId={c.sourceId}
               title={c.title}
               content={c.content}
-              createdAt={c.createdAt}
+              createdAt={c.createdAt || undefined}
               imageUrl={c.imageUrl}
+              authorId={c.authorId || undefined}
               authorName={c.authorName}
+              onAuthorClick={c.authorId ? () => navigate(`/authors/${c.authorId}`) : undefined}
               counts={c.counts}
               likedByMe={c.likedByMe}
               commentsPreview={c.commentsPreview}
-              isOwner={c.isOwner}
-              isConnection={c.isConnection}
-              isFromNetwork={c.isFromNetwork}
+              isOwner={mode === "profile" ? Boolean(currentAuthorId && c.authorId === currentAuthorId) : c.isOwner}
+              isConnection={mode === "profile" ? false : c.isConnection}
+              isFromNetwork={mode === "profile" ? false : c.isFromNetwork}
               social={c.social}
+              initialChapterDetail={c.chapterDetail}
               onRefresh={load}
-              onOpenLikes={() =>
-                openInteractionModal({
-                  kind: "likes",
-                  sourceType: c.sourceType,
-                  sourceId: c.sourceId,
-                  title: c.title || "Publicação",
-                })
-              }
-              onOpenComments={() =>
-                openInteractionModal({
-                  kind: "comments",
-                  sourceType: c.sourceType,
-                  sourceId: c.sourceId,
-                  title: c.title || "Publicação",
-                })
-              }
-              onOpenShares={() =>
-                openInteractionModal({
-                  kind: "shares",
-                  sourceType: c.sourceType,
-                  sourceId: c.sourceId,
-                  title: c.title || "Publicação",
-                })
-              }
             />
           ))}
 
-          {!loading && !cards.length && (
-            <div
-              style={{
-                padding: 20,
-                borderRadius: 16,
-                border: "1px dashed var(--hdud-border)",
-                background: "var(--hdud-surface)",
-                textAlign: "center",
-                fontWeight: 700,
-              }}
-            >
-              Ainda não há publicações no seu Feed.
-            </div>
-          )}
-        </main>
+          {loading ? <FeedSkeleton /> : null}
 
-        <aside
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: 12,
-            position: "sticky",
-            top: 16,
-            width: "100%",
-            minWidth: 0,
-          }}
-        >
-          <section
-            style={{
-              border: "1px solid color-mix(in srgb, var(--hdud-border) 78%, transparent)",
-              background:
-                "linear-gradient(180deg, color-mix(in srgb, var(--hdud-surface) 98%, #ffffff), color-mix(in srgb, var(--hdud-surface-2) 96%, #ffffff))",
-              borderRadius: 22,
-              padding: 15,
-              boxShadow: "0 16px 38px color-mix(in srgb, var(--hdud-shadow-2) 10%, transparent), inset 0 1px 0 rgba(255,255,255,0.32)",
-            }}
-          >
-            <div style={{ fontSize: 12, fontWeight: 950, letterSpacing: "0.08em", color: "#475569" }}>
-              PULSO NARRATIVO
-            </div>
-
-            <div style={{ marginTop: 8, display: "grid", gap: 8 }}>
-              {summary.top.length ? (
-                summary.top.map((item, index) => (
-                  <div
-                    key={item.key}
-                    style={{
-                      border: "1px solid color-mix(in srgb, var(--hdud-border) 72%, transparent)",
-                      borderRadius: 16,
-                      padding: 11,
-                      background:
-                        "linear-gradient(180deg, color-mix(in srgb, var(--hdud-surface) 98%, #ffffff), color-mix(in srgb, var(--hdud-surface-2) 94%, #ffffff))",
-                      boxShadow: "0 8px 18px color-mix(in srgb, var(--hdud-shadow-1) 7%, transparent)",
-                    }}
-                  >
-                    <div style={{ fontSize: 11, fontWeight: 950, color: "#64748b" }}>
-                      #{index + 1} · {item.sourceType === "CHAPTER" ? "Capítulo" : "Memória"}
-                    </div>
-
-                    <div
-                      style={{
-                        marginTop: 4,
-                        fontSize: 13,
-                        fontWeight: 950,
-                        color: "#0f172a",
-                        lineHeight: 1.25,
-                      }}
-                    >
-                      {item.title || "Publicação sem título"}
-                    </div>
-
-                    <div style={{ marginTop: 6, fontSize: 11, fontWeight: 850, color: "#64748b", lineHeight: 1.35 }}>
-                      {n(item.counts?.likes)} {labelPlural(n(item.counts?.likes), "curtida", "curtidas")} ·{" "}
-                      {n(item.counts?.comments)} {labelPlural(n(item.counts?.comments), "comentário", "comentários")} ·{" "}
-                      {n(item.counts?.shares)} {labelPlural(n(item.counts?.shares), "compartilhamento", "compartilhamentos")}
-                    </div>
-                  </div>
-                ))
-              ) : (
-                <div
-                  style={{
-                    border: "1px dashed #dbe3ee",
-                    borderRadius: 14,
-                    padding: 12,
-                    background: "#ffffff",
-                    fontSize: 13,
-                    fontWeight: 800,
-                    color: "#64748b",
-                    lineHeight: 1.45,
-                  }}
-                >
-                  Publique memórias para o pulso real do seu acervo começar a aparecer.
-                </div>
-              )}
-            </div>
-          </section>
-        </aside>
-      </div>
-
-      {modal?.open ? (
-        <div
-          role="dialog"
-          aria-modal="true"
-          style={{
-            position: "fixed",
-            inset: 0,
-            zIndex: 9999,
-            background: "rgba(15, 23, 42, 0.36)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: 18,
-          }}
-          onClick={() => setModal(null)}
-        >
-          <div
-            style={{
-              width: "min(560px, 96vw)",
-              maxHeight: "82vh",
-              overflow: "hidden",
-              borderRadius: 20,
-              border: "1px solid #dbe3ee",
-              background: "#ffffff",
-              boxShadow: "0 24px 70px rgba(15, 23, 42, 0.24)",
-              display: "flex",
-              flexDirection: "column",
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div
-              style={{
-                padding: "16px 18px",
-                borderBottom: "1px solid #eef2f7",
-                display: "flex",
-                alignItems: "flex-start",
-                justifyContent: "space-between",
-                gap: 12,
-              }}
-            >
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 18, fontWeight: 950, color: "#0f172a" }}>{getModalTitle(modal.kind)}</div>
-                <div
-                  style={{
-                    marginTop: 4,
-                    fontSize: 13,
-                    fontWeight: 750,
-                    color: "#64748b",
-                    lineHeight: 1.4,
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {modal.title}
-                </div>
-              </div>
-
+          {mode === "network" && networkHasMore ? (
+            <div style={{ display: "grid", placeItems: "center", padding: "4px 0 8px" }}>
               <button
                 type="button"
-                onClick={() => setModal(null)}
+                onClick={() => setNetworkLimit((current) => current + 20)}
+                disabled={refreshing || loading}
                 style={{
                   appearance: "none",
-                  border: "1px solid #dbe3ee",
-                  background: "#ffffff",
-                  borderRadius: 12,
-                  width: 38,
-                  height: 38,
-                  cursor: "pointer",
+                  border: "1px solid color-mix(in srgb, var(--hdud-border) 76%, transparent)",
+                  background: "var(--hdud-tone-page-bg)",
+                  color: "var(--hdud-text)",
+                  borderRadius: 999,
+                  padding: "11px 18px",
+                  fontSize: 12,
                   fontWeight: 950,
-                  color: "#334155",
+                  cursor: refreshing || loading ? "default" : "pointer",
+                  opacity: refreshing || loading ? 0.7 : 1,
+                  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.6)",
                 }}
-                aria-label="Fechar"
               >
-                ×
+                {refreshing || loading ? "Carregando mais publicações…" : "Carregar mais 20 publicações"}
               </button>
             </div>
+          ) : null}
 
-            <div style={{ padding: 14, overflow: "auto" }}>
-              {modal.loading ? (
-                <div style={{ padding: 20, fontWeight: 850, color: "#64748b", textAlign: "center" }}>
-                  Carregando interações…
+          {!loading && !filteredCards.length ? (
+            <EditorialPanel variant="empty" radius={24} padding={28}>
+              <div
+                style={{
+                  maxWidth: 620,
+                  margin: "0 auto",
+                  textAlign: "center",
+                  display: "grid",
+                  gap: 10,
+                }}
+              >
+                <div style={{ color: "var(--hdud-text)", fontSize: 22, fontWeight: 980, letterSpacing: "-0.05em" }}>
+                  {mode === "network" ? "Sua rede ainda está em silêncio." : mode === "profile" ? "Esta trajetória pública ainda está em silêncio." : "O Feed ainda está em silêncio."}
                 </div>
-              ) : modal.error ? (
                 <div
                   style={{
-                    border: "1px solid #fecaca",
-                    background: "#fef2f2",
-                    borderRadius: 14,
-                    padding: 14,
-                    color: "#991b1b",
-                    fontWeight: 850,
-                    lineHeight: 1.45,
+                    fontWeight: 820,
+                    color: "var(--hdud-muted)",
+                    lineHeight: 1.55,
+                    fontSize: 14,
                   }}
                 >
-                  {modal.error}
+                  {mode === "network"
+                    ? `Ainda não há ${emptyLabelByFilter(activeFilter)} das suas conexões neste recorte.`
+                    : mode === "profile"
+                      ? `Este autor ainda não possui ${emptyLabelByFilter(activeFilter)} disponível publicamente neste recorte.`
+                      : `Ainda não há ${emptyLabelByFilter(activeFilter)} neste recorte. Publique uma memória ou capítulo para o presente narrativo começar a existir.`}
                 </div>
-              ) : modalItems.length ? (
-                <div style={{ display: "grid", gap: 10 }}>
-                  {modalItems.map((item, index) => (
-                    <div
-                      key={`${modal.kind}-${item.author_id || index}-${item.created_at || index}`}
-                      style={{
-                        border: "1px solid #e7ebf2",
-                        background: "#f8fafc",
-                        borderRadius: 14,
-                        padding: 12,
-                        display: "grid",
-                        gap: 5,
-                      }}
-                    >
-                      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                        <div
-                          style={{
-                            width: 36,
-                            height: 36,
-                            borderRadius: 999,
-                            border: "1px solid #dbe3ee",
-                            background: "#ffffff",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            fontSize: 12,
-                            fontWeight: 950,
-                            color: "#0f172a",
-                          }}
-                        >
-                          {formatAuthorName(item.author_name).slice(0, 2).toUpperCase()}
-                        </div>
-
-                        <div style={{ minWidth: 0 }}>
-                          <div style={{ fontSize: 14, fontWeight: 950, color: "#0f172a" }}>
-                            {formatAuthorName(item.author_name)}
-                          </div>
-                          <div style={{ fontSize: 12, fontWeight: 750, color: "#64748b" }}>
-                            {formatRelativePtBR(item.created_at)}
-                          </div>
-                        </div>
-                      </div>
-
-                      {modal.kind === "comments" && item.content ? (
-                        <div style={{ marginLeft: 46, fontSize: 13, color: "#334155", lineHeight: 1.45, fontWeight: 650 }}>
-                          {item.content}
-                        </div>
-                      ) : null}
-
-                      {modal.kind === "shares" ? (
-                        <div style={{ marginLeft: 46, fontSize: 12, color: "#64748b", lineHeight: 1.45, fontWeight: 750 }}>
-                          {item.shared_to_author_name
-                            ? `Compartilhado para ${item.shared_to_author_name}`
-                            : "Compartilhamento registrado. Destino não informado neste modelo."}
-                        </div>
-                      ) : null}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div
-                  style={{
-                    border: "1px dashed #dbe3ee",
-                    background: "#f8fafc",
-                    borderRadius: 14,
-                    padding: 18,
-                    color: "#64748b",
-                    textAlign: "center",
-                    fontWeight: 850,
-                    lineHeight: 1.45,
-                  }}
-                >
-                  Ainda não há registros para esta interação.
-                </div>
-              )}
-            </div>
-          </div>
+              </div>
+            </EditorialPanel>
+          ) : null}
         </div>
+        </EditorialSection>
+      </main>
+
+      {mode === "author" ? (
+        <aside style={{ minWidth: 0 }}>
+          {aside}
+        </aside>
       ) : null}
-    </>
+
+      {mode === "network" && dashboardRailTarget
+        ? createPortal(aside, dashboardRailTarget)
+        : null}
+    </div>
+  );
+}
+
+function MetricBox({ value, label }: { value: number; label: string }) {
+  const boxStyle: CSSProperties = {
+    border: "1px solid color-mix(in srgb, var(--hdud-border) 72%, transparent)",
+    borderRadius: 18,
+    padding: "13px 10px",
+    background: "var(--hdud-tone-page-bg)",
+    textAlign: "center",
+  };
+
+  return (
+    <div style={boxStyle}>
+      <div style={{ fontSize: 20, fontWeight: 980, lineHeight: 1, color: "var(--hdud-text)" }}>{value}</div>
+      <div style={{ marginTop: 6, fontSize: 11, fontWeight: 850, color: "var(--hdud-muted)" }}>{label}</div>
+    </div>
   );
 }

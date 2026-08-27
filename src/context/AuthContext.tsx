@@ -66,10 +66,20 @@ function persistRefreshToken(refreshToken?: string | null) {
 function persistProfile(profile?: AuthProfile) {
   if (!profile) {
     localStorage.removeItem("HDUD_PROFILE");
+    localStorage.removeItem("HDUD_SESSION_CONTEXT");
     return;
   }
 
   localStorage.setItem("HDUD_PROFILE", JSON.stringify(profile));
+  const sessionContext = String((profile as any)?.session_context || "").trim().toUpperCase();
+  if (sessionContext) localStorage.setItem("HDUD_SESSION_CONTEXT", sessionContext);
+  else localStorage.removeItem("HDUD_SESSION_CONTEXT");
+
+  // OPERATOR não é AUTHOR. Elimina qualquer identidade autoral residual da sessão anterior.
+  if (sessionContext === "OPERATOR") {
+    localStorage.removeItem("author_id");
+    localStorage.removeItem("HDUD_AUTHOR_ID");
+  }
 }
 
 function clearAuthStorage() {
@@ -85,6 +95,7 @@ function clearAuthStorage() {
     "user_id",
     "email",
     "HDUD_PROFILE",
+    "HDUD_SESSION_CONTEXT",
     "HDUD_DIRTY",
   ].forEach((key) => localStorage.removeItem(key));
 }

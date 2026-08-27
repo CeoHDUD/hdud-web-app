@@ -18,6 +18,13 @@ type ApiChapterListItem = {
   published_at?: string | null;
 };
 
+type ComposerMemory = {
+  memory_id: number;
+  title: string;
+  content: string;
+  created_at?: string | null;
+};
+
 function getToken(): string | null {
   return (
     localStorage.getItem("HDUD_TOKEN") ||
@@ -174,6 +181,7 @@ type Toast = { kind: ToastKind; msg: string };
 
 const DEFAULT_NEW_TITLE = "Novo capítulo";
 const DEFAULT_NEW_DESCRIPTION = "Uma frase curta: sobre o que é essa fase da sua vida?";
+const NEW_CHAPTER_DRAFT_KEY = "hdud_new_chapter_draft";
 
 export default function ChaptersListPage() {
   const navigate = useNavigate();
@@ -197,6 +205,14 @@ export default function ChaptersListPage() {
   const [q, setQ] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
   const [sortKey, setSortKey] = useState<SortKey>("RECENT");
+
+  const [composerOpen, setComposerOpen] = useState(false);
+  const [composerTitle, setComposerTitle] = useState("");
+  const [composerDescription, setComposerDescription] = useState("");
+  const [composerMemories, setComposerMemories] = useState<ComposerMemory[]>([]);
+  const [composerSelectedIds, setComposerSelectedIds] = useState<number[]>([]);
+  const [composerLoading, setComposerLoading] = useState(false);
+  const [composerError, setComposerError] = useState<string | null>(null);
 
   const listSeqRef = useRef(0);
   const pendingOpenChapterIdRef = useRef<number | null>(consumeOpenChapterHint());
@@ -288,6 +304,102 @@ export default function ChaptersListPage() {
     }
   }
 
+  async function openChapterComposer() {
+    if (needAuthGuard()) return;
+
+    setComposerOpen(true);
+    setComposerTitle("");
+    setComposerDescription("");
+    setComposerSelectedIds([]);
+    setComposerError(null);
+    setComposerLoading(true);
+
+    try {
+      const result = await apiRequest<any>("/api/memories", { method: "GET" });
+
+      if (!result.ok || !result.data) {
+        setComposerMemories([]);
+        setComposerError(
+          result.status === 401
+            ? "Sua sessão expirou. Faça login novamente."
+            : "Não foi possível carregar suas memórias."
+        );
+        return;
+      }
+
+      const payload: any = result.data;
+      const raw = Array.isArray(payload)
+        ? payload
+        : Array.isArray(payload?.memories)
+          ? payload.memories
+          : Array.isArray(payload?.items)
+            ? payload.items
+            : Array.isArray(payload?.data?.memories)
+              ? payload.data.memories
+              : Array.isArray(payload?.data?.items)
+                ? payload.data.items
+                : [];
+
+      const normalized: ComposerMemory[] = raw
+        .map((m: any) => ({
+          memory_id: Number(m?.memory_id ?? m?.id),
+          title: String(m?.title ?? "").trim() || "Memória sem título",
+          content: String(m?.content ?? m?.excerpt ?? "").trim(),
+          created_at: m?.created_at ?? null,
+        }))
+        .filter((m: ComposerMemory) => Number.isFinite(m.memory_id) && m.memory_id > 0);
+
+      setComposerMemories(normalized);
+    } catch (err: any) {
+      setComposerMemories([]);
+      setComposerError(err?.message || "Não foi possível carregar suas memórias.");
+    } finally {
+      setComposerLoading(false);
+    }
+  }
+
+  function closeChapterComposer() {
+    if (saving) return;
+    setComposerOpen(false);
+    setComposerError(null);
+  }
+
+  function toggleComposerMemory(memoryId: number) {
+    setComposerSelectedIds((current) =>
+      current.includes(memoryId)
+        ? current.filter((id) => id !== memoryId)
+        : [...current, memoryId]
+    );
+  }
+
+  function continueChapterFromComposer() {
+    if (needAuthGuard()) return;
+
+    const title = composerTitle.trim();
+    const description = composerDescription.trim();
+
+    if (title.length < 2) {
+      setComposerError("Informe um título para o capítulo.");
+      return;
+    }
+    if (!composerSelectedIds.length) {
+      setComposerError("Escolha ao menos uma memória para construir o capítulo.");
+      return;
+    }
+
+    // Não persiste nada ainda. O capítulo só nasce quando o usuário mandar gerar
+    // o primeiro manuscrito no editor. Se desistir antes, não há registro órfão.
+    sessionStorage.setItem(NEW_CHAPTER_DRAFT_KEY, JSON.stringify({
+      title,
+      description: description || null,
+      memory_ids: composerSelectedIds,
+    }));
+
+    setComposerOpen(false);
+    setComposerError(null);
+    navigate("/chapters/new?mode=editorial");
+  }
+
   async function createChapter(preset?: { title: string; description?: string | null }) {
     if (needAuthGuard()) return;
 
@@ -373,6 +485,119 @@ export default function ChaptersListPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [canUseApi]);
 
+  if (composerOpen) {
+    return (
+      <div style={composerStyles.page}>
+        <div style={composerStyles.shell}>
+          <button
+            type="button"
+            onClick={closeChapterComposer}
+            disabled={saving}
+            style={composerStyles.back}
+          >
+            ← Capítulos
+          </button>
+
+          <section style={composerStyles.card}>
+            <div style={composerStyles.kicker}>NOVO CAPÍTULO</div>
+            <h1 style={composerStyles.title}>Comece pelo capítulo que você deseja construir.</h1>
+
+            <label style={composerStyles.field}>
+              <span style={composerStyles.label}>Título</span>
+              <input
+                autoFocus
+                value={composerTitle}
+                onChange={(e) => setComposerTitle(e.target.value)}
+                disabled={saving}
+                style={composerStyles.input}
+              />
+            </label>
+
+            <label style={composerStyles.field}>
+              <span style={composerStyles.label}>Sobre o que será este capítulo?</span>
+              <textarea
+                value={composerDescription}
+                onChange={(e) => setComposerDescription(e.target.value)}
+                disabled={saving}
+                rows={4}
+                style={{ ...composerStyles.input, ...composerStyles.textarea }}
+              />
+            </label>
+
+            <div style={composerStyles.memoryHeader}>
+              <div style={composerStyles.label}>Escolha as memórias</div>
+              <div style={composerStyles.memoryHint}>
+                Adicione ou remova memórias antes de gerar o manuscrito.
+              </div>
+            </div>
+
+            <div style={composerStyles.memoryList}>
+              {composerLoading ? (
+                <div style={composerStyles.muted}>Carregando suas memórias...</div>
+              ) : null}
+
+              {!composerLoading && !composerMemories.length ? (
+                <div style={composerStyles.muted}>Nenhuma memória disponível.</div>
+              ) : null}
+
+              {composerMemories.map((memory) => {
+                const checked = composerSelectedIds.includes(memory.memory_id);
+                return (
+                  <label
+                    key={memory.memory_id}
+                    style={{
+                      ...composerStyles.memoryRow,
+                      ...(checked ? composerStyles.memoryRowSelected : {}),
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={saving}
+                      onChange={() => toggleComposerMemory(memory.memory_id)}
+                      style={{ marginTop: 5 }}
+                    />
+                    <span style={{ minWidth: 0 }}>
+                      <strong style={composerStyles.memoryTitle}>{memory.title}</strong>
+                      <span style={composerStyles.memoryMeta}>● Adicionada por você</span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+
+            {composerError ? (
+              <div style={composerStyles.error}>{composerError}</div>
+            ) : null}
+
+            <div style={composerStyles.actions}>
+              <button
+                type="button"
+                className="hdud-btn"
+                onClick={closeChapterComposer}
+                disabled={saving}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="hdud-btn hdud-btn-primary"
+                onClick={continueChapterFromComposer}
+                disabled={
+                  saving ||
+                  composerTitle.trim().length < 2 ||
+                  !composerSelectedIds.length
+                }
+              >
+                {saving ? "Criando..." : "Continuar para o manuscrito"}
+              </button>
+            </div>
+          </section>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div style={styles.page}>
       <div style={styles.wrap}>
@@ -383,7 +608,7 @@ export default function ChaptersListPage() {
           </div>
 
           <div style={styles.headerActions}>
-            <button className="hdud-btn hdud-btn-primary" onClick={() => createChapter()} disabled={loading || saving}>
+            <button className="hdud-btn hdud-btn-primary" onClick={() => void openChapterComposer()} disabled={loading || saving}>
               Novo Capítulo
             </button>
           </div>
@@ -459,13 +684,13 @@ export default function ChaptersListPage() {
               <div style={{ fontWeight: 950 }}>Nenhum capítulo encontrado</div>
               <div style={{ opacity: 0.75, marginTop: 6 }}>Crie um novo capítulo para começar.</div>
               <div style={{ marginTop: 12, display: "flex", gap: 10, flexWrap: "wrap" }}>
-                <button className="hdud-btn" onClick={() => createChapter({ title: "Infância", description: "As primeiras cenas: casa, pessoas, rotina e o que ficou marcado." })} disabled={loading || saving}>
+                <button className="hdud-btn" onClick={() => { void openChapterComposer().then(() => { setComposerTitle("Infância"); setComposerDescription("As primeiras cenas: casa, pessoas, rotina e o que ficou marcado."); }); }} disabled={loading || saving}>
                   + Infância
                 </button>
-                <button className="hdud-btn" onClick={() => createChapter({ title: "Adolescência", description: "Descobertas, amizades, conflitos e viradas." })} disabled={loading || saving}>
+                <button className="hdud-btn" onClick={() => { void openChapterComposer().then(() => { setComposerTitle("Adolescência"); setComposerDescription("Descobertas, amizades, conflitos e viradas."); }); }} disabled={loading || saving}>
                   + Adolescência
                 </button>
-                <button className="hdud-btn" onClick={() => createChapter({ title: "Agora", description: "O presente: o que está acontecendo e para onde você quer ir." })} disabled={loading || saving}>
+                <button className="hdud-btn" onClick={() => { void openChapterComposer().then(() => { setComposerTitle("Agora"); setComposerDescription("O presente: o que está acontecendo e para onde você quer ir."); }); }} disabled={loading || saving}>
                   + Agora
                 </button>
               </div>
@@ -476,6 +701,135 @@ export default function ChaptersListPage() {
     </div>
   );
 }
+
+const composerStyles: Record<string, React.CSSProperties> = {
+  page: {
+    width: "100%",
+    minHeight: "calc(100vh - 40px)",
+    color: "var(--hdud-text)",
+    padding: "18px 20px 40px",
+    boxSizing: "border-box",
+  },
+  shell: {
+    width: "min(100%, 980px)",
+    margin: "0 auto",
+  },
+  back: {
+    border: "1px solid var(--hdud-border)",
+    background: "var(--hdud-surface)",
+    color: "var(--hdud-text)",
+    borderRadius: 999,
+    padding: "10px 16px",
+    fontWeight: 800,
+    cursor: "pointer",
+  },
+  card: {
+    width: "min(100%, 760px)",
+    marginTop: 24,
+    padding: "36px 42px 34px",
+    borderRadius: 24,
+    border: "1px solid color-mix(in srgb, var(--hdud-border) 80%, transparent)",
+    background: "color-mix(in srgb, var(--hdud-surface) 96%, transparent)",
+    boxShadow: "0 26px 70px rgba(56,45,31,.08)",
+    boxSizing: "border-box",
+  },
+  kicker: {
+    color: "#a66c16",
+    fontSize: 12,
+    letterSpacing: "0.14em",
+    fontWeight: 900,
+    marginBottom: 14,
+  },
+  title: {
+    margin: "0 0 28px",
+    maxWidth: 650,
+    fontFamily: 'Georgia, "Times New Roman", serif',
+    fontSize: "clamp(38px, 5vw, 58px)",
+    lineHeight: 0.98,
+    letterSpacing: "-0.035em",
+    fontWeight: 700,
+  },
+  field: { display: "block", marginTop: 22 },
+  label: {
+    display: "block",
+    fontFamily: 'Georgia, "Times New Roman", serif',
+    fontSize: 18,
+    fontWeight: 700,
+    marginBottom: 10,
+  },
+  input: {
+    width: "100%",
+    boxSizing: "border-box",
+    border: "1px solid var(--hdud-border)",
+    borderRadius: 13,
+    background: "var(--hdud-surface)",
+    color: "var(--hdud-text)",
+    padding: "14px 16px",
+    fontSize: 16,
+    outline: "none",
+  },
+  textarea: {
+    minHeight: 104,
+    resize: "vertical",
+    fontFamily: 'Georgia, "Times New Roman", serif',
+    lineHeight: 1.5,
+  },
+  memoryHeader: { marginTop: 28 },
+  memoryHint: {
+    color: "var(--hdud-muted)",
+    fontFamily: 'Georgia, "Times New Roman", serif',
+    fontSize: 15,
+    marginTop: -4,
+  },
+  memoryList: {
+    marginTop: 14,
+    maxHeight: 310,
+    overflowY: "auto",
+    borderTop: "1px solid var(--hdud-border)",
+    borderBottom: "1px solid var(--hdud-border)",
+  },
+  memoryRow: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: 14,
+    padding: "14px 10px",
+    borderBottom: "1px solid color-mix(in srgb, var(--hdud-border) 72%, transparent)",
+    cursor: "pointer",
+  },
+  memoryRowSelected: {
+    background: "color-mix(in srgb, var(--hdud-accent-bg) 45%, transparent)",
+  },
+  memoryTitle: {
+    display: "block",
+    fontFamily: 'Georgia, "Times New Roman", serif',
+    fontSize: 17,
+    lineHeight: 1.25,
+  },
+  memoryMeta: {
+    display: "block",
+    marginTop: 4,
+    fontSize: 12,
+    color: "var(--hdud-muted)",
+  },
+  muted: { padding: 16, color: "var(--hdud-muted)" },
+  error: {
+    marginTop: 14,
+    padding: "11px 13px",
+    borderRadius: 10,
+    border: "1px solid rgba(180,35,24,.24)",
+    background: "rgba(180,35,24,.07)",
+    color: "#9f251b",
+    fontWeight: 750,
+    fontSize: 13,
+  },
+  actions: {
+    display: "flex",
+    justifyContent: "flex-end",
+    gap: 10,
+    marginTop: 22,
+    flexWrap: "wrap",
+  },
+};
 
 const styles: Record<string, React.CSSProperties> = {
   page: { width: "100%", color: "var(--hdud-text)" },

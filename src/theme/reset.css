@@ -1,0 +1,115 @@
+/* C:\HDUD_DATA\hdud-web-app\src\theme\reset.css */
+
+/* =========================
+   RESET / BASE
+   ========================= */
+html,
+body,
+#root {
+  height: 100%;
+  width: 100%;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--hdud-bg);
+  color: var(--hdud-text);
+  display: block;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+input,
+textarea {
+  font-family: inherit;
+}
+
+/*
+ * Seleção de texto HDUD — comportamento nativo e destaque visível.
+ *
+ * Conteúdo textual permanece selecionável.
+ * Elementos de interface (navegação/controles) não entram na seleção global.
+ */
+::selection {
+  background: Highlight;
+  color: HighlightText;
+}
+
+::-moz-selection {
+  background: Highlight;
+  color: HighlightText;
+}
+
+/* UI operacional não participa de seleção de documento */
+button,
+select,
+option,
+nav,
+aside,
+[role="button"],
+[role="tab"],
+[role="menuitem"],
+[role="navigation"] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Campos continuam com seleção nativa de texto */
+input,
+textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+input::selection,
+textarea::selection {
+  background: Highlight;
+  color: HighlightText;
+}
+
+input::-moz-selection,
+textarea::-moz-selection {
+  background: Highlight;
+  color: HighlightText;
+}
+
+:focus-visible {
+  outline: 3px solid var(--hdud-focus-ring);
+  outline-offset: 2px;
+}
+
+/* Scrollbar (tokenizado) */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--hdud-scrollbar-thumb) var(--hdud-scrollbar-track);
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-track {
+  background: var(--hdud-scrollbar-track);
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--hdud-scrollbar-thumb);
+  border-radius: 999px;
+  border: 2px solid var(--hdud-scrollbar-track);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--hdud-scrollbar-thumb-hover);
+}
+

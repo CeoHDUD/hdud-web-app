@@ -31,3 +31,13 @@ coverage/
 .env
 .env.*
 Thumbs.db
+
+# DELIVERY / BACKUPS
+*.zip
+*.7z
+*.rar
+*.bak
+*.backup
+*_old.*
+*.bak_*
+

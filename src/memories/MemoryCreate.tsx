@@ -1,5 +1,13 @@
-﻿import { useState } from "react";
+// C:\HDUD_DATA\hdud-web-app\src\memories\MemoryCreate.tsx
+
+import { useState } from "react";
 import { authorsApi } from "../sdk/hdud";
+import {
+  EditorialButton,
+  EditorialCanvas,
+  EditorialPanel,
+  EditorialToolbar,
+} from "../components/hes";
 
 export default function MemoryCreate({
   authorId,
@@ -18,7 +26,12 @@ export default function MemoryCreate({
     setError(null);
 
     try {
-      const token = localStorage.getItem("access_token");
+      const token =
+        localStorage.getItem("access_token") ||
+        localStorage.getItem("hdud_access_token") ||
+        localStorage.getItem("HDUD_TOKEN") ||
+        localStorage.getItem("token");
+
       if (!token) throw new Error("Token não encontrado. Faça login novamente.");
 
       const aId = Number(authorId);
@@ -37,7 +50,6 @@ export default function MemoryCreate({
       setContent("");
       onCreated();
     } catch (e: any) {
-      // captura o erro HTTP real (status + body), quando existir
       try {
         const status = e?.response?.status;
         const text = e?.response ? await e.response.text() : null;
@@ -55,52 +67,108 @@ export default function MemoryCreate({
     }
   }
 
+  const canSubmit = !!title.trim() && !!content.trim() && !loading;
+
   return (
-    <div style={{ marginTop: 24 }}>
-      <h3>Criar Memória</h3>
+    <EditorialCanvas
+      title="Criar memória"
+      subtitle="Escreva uma lembrança como página viva. A publicação continua sendo decisão explícita do autor."
+      actions={
+        <EditorialToolbar align="right" style={{ width: "auto" }}>
+          <EditorialButton variant="primary" onClick={submit} disabled={!canSubmit}>
+            {loading ? "Salvando..." : "Salvar memória"}
+          </EditorialButton>
+        </EditorialToolbar>
+      }
+    >
+      <div style={{ display: "grid", gap: 14 }}>
+        <label style={{ display: "grid", gap: 8 }}>
+          <span
+            style={{
+              color: "var(--hdud-muted)",
+              fontSize: 12,
+              fontWeight: 950,
+              textTransform: "uppercase",
+              letterSpacing: ".12em",
+            }}
+          >
+            Título
+          </span>
 
-      <input
-        style={{ width: "100%", padding: 10, marginBottom: 8 }}
-        placeholder="Título"
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
-      />
+          <input
+            style={{
+              width: "100%",
+              boxSizing: "border-box",
+              border: "1px solid var(--hdud-border)",
+              borderRadius: 16,
+              padding: "13px 14px",
+              outline: "none",
+              background: "var(--hdud-tone-page-bg)",
+              color: "var(--hdud-text)",
+              fontSize: 15,
+              fontWeight: 850,
+            }}
+            placeholder="Dê um nome para esta memória"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+        </label>
 
-      <textarea
-        style={{ width: "100%", padding: 10, minHeight: 120 }}
-        placeholder="Conteúdo"
-        value={content}
-        onChange={(e) => setContent(e.target.value)}
-      />
+        <label style={{ display: "grid", gap: 8 }}>
+          <span
+            style={{
+              color: "var(--hdud-muted)",
+              fontSize: 12,
+              fontWeight: 950,
+              textTransform: "uppercase",
+              letterSpacing: ".12em",
+            }}
+          >
+            Conteúdo
+          </span>
 
-      <button
-        onClick={submit}
-        disabled={loading || !title.trim() || !content.trim()}
-        style={{
-          marginTop: 12,
-          padding: "12px 18px",
-          fontWeight: 800,
-          fontSize: 14,
-          borderRadius: 10,
-          border: "2px solid #111",
-          cursor: "pointer",
-          background: loading ? "#bbb" : "#111",
-          color: loading ? "#333" : "#fff",
-          opacity: loading ? 0.7 : 1,
-        }}
-      >
-        {loading ? "Salvando..." : "Salvar memória"}
-      </button>
+          <textarea
+            style={{
+              width: "100%",
+              minHeight: 180,
+              boxSizing: "border-box",
+              border: "1px solid var(--hdud-border)",
+              borderRadius: 18,
+              padding: "15px 16px",
+              outline: "none",
+              resize: "vertical",
+              background: "var(--hdud-tone-page-bg)",
+              color: "var(--hdud-text)",
+              fontSize: 16,
+              lineHeight: 1.7,
+              fontWeight: 680,
+            }}
+            placeholder="Conte o que aconteceu, sem pressa."
+            value={content}
+            onChange={(e) => setContent(e.target.value)}
+          />
+        </label>
 
-      <div style={{ marginTop: 8, opacity: 0.8, fontSize: 12 }}>
-        {loading ? "Executando POST no backend..." : "Pronto para salvar."}
-      </div>
-
-      {error && (
-        <div style={{ color: "red", marginTop: 8, whiteSpace: "pre-wrap" }}>
-          {error}
+        <div style={{ color: "var(--hdud-muted)", fontSize: 12, fontWeight: 780 }}>
+          {loading ? "Executando POST no backend..." : "Pronto para salvar."}
         </div>
-      )}
-    </div>
+
+        {error ? (
+          <EditorialPanel
+            variant="soft"
+            radius={16}
+            padding={14}
+            style={{
+              borderColor: "var(--hdud-warn-border)",
+              background: "color-mix(in srgb, var(--hdud-card) 90%, var(--hdud-warn-bg))",
+            }}
+          >
+            <div style={{ color: "var(--hdud-text)", whiteSpace: "pre-wrap", fontSize: 13, fontWeight: 780 }}>
+              {error}
+            </div>
+          </EditorialPanel>
+        ) : null}
+      </div>
+    </EditorialCanvas>
   );
 }

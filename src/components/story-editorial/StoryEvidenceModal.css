@@ -1,0 +1,182 @@
+/* C:\HDUD_DATA\hdud-web-app\src\components\story-editorial\StoryEvidenceModal.css */
+
+.story-evidence-modal__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+  background: color-mix(in srgb, var(--hdud-color-ink, #1f1a17) 34%, transparent);
+  backdrop-filter: blur(10px);
+}
+
+.story-evidence-modal {
+  width: min(1120px, 100%);
+  max-height: min(860px, calc(100vh - 64px));
+  overflow: hidden;
+  border: 1px solid var(--hdud-color-border, rgba(80, 61, 43, 0.16));
+  border-radius: 28px;
+  background: var(--hdud-color-surface, #fffaf4);
+  box-shadow: 0 28px 90px rgba(31, 26, 23, 0.18);
+  color: var(--hdud-color-ink, #1f1a17);
+}
+
+.story-evidence-modal__header {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 28px 32px 20px;
+  border-bottom: 1px solid var(--hdud-color-border, rgba(80, 61, 43, 0.14));
+}
+
+.story-evidence-modal__eyebrow,
+.story-evidence-modal__subtitle,
+.story-evidence-modal__story-title {
+  margin: 0;
+  color: var(--hdud-color-muted, #796c60);
+}
+
+.story-evidence-modal__eyebrow {
+  text-transform: uppercase;
+  letter-spacing: .14em;
+  font-size: .72rem;
+  font-weight: 700;
+}
+
+.story-evidence-modal h2 {
+  margin: 8px 0;
+  font-size: clamp(1.8rem, 3vw, 2.6rem);
+  line-height: 1.05;
+}
+
+.story-evidence-modal__subtitle {
+  max-width: 760px;
+  line-height: 1.6;
+}
+
+.story-evidence-modal__story-title {
+  margin-top: 8px;
+  font-weight: 600;
+}
+
+.story-evidence-modal__close {
+  width: 42px;
+  height: 42px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--hdud-color-soft, rgba(80, 61, 43, 0.08));
+  color: inherit;
+  font-size: 28px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.story-evidence-modal__summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px 32px;
+  border-bottom: 1px solid var(--hdud-color-border, rgba(80, 61, 43, 0.12));
+}
+
+.story-evidence-modal__summary span {
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: var(--hdud-color-soft, rgba(80, 61, 43, 0.08));
+  font-size: .9rem;
+}
+
+.story-evidence-modal__content {
+  max-height: calc(100vh - 270px);
+  overflow: auto;
+  padding: 24px 32px 32px;
+}
+
+.story-evidence-modal__empty {
+  padding: 36px;
+  border: 1px dashed var(--hdud-color-border, rgba(80, 61, 43, 0.2));
+  border-radius: 20px;
+  color: var(--hdud-color-muted, #796c60);
+}
+
+.story-evidence-card {
+  padding: 22px;
+  border: 1px solid var(--hdud-color-border, rgba(80, 61, 43, 0.13));
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--hdud-color-surface, #fffaf4) 82%, white);
+}
+
+.story-evidence-card + .story-evidence-card { margin-top: 18px; }
+
+.story-evidence-card__topline,
+.story-evidence-card__metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: space-between;
+  color: var(--hdud-color-muted, #796c60);
+  font-size: .9rem;
+}
+
+.story-evidence-card__paragraph {
+  margin: 16px 0;
+  font-size: 1.02rem;
+  line-height: 1.75;
+  white-space: pre-wrap;
+}
+
+.story-evidence-card__memories {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--hdud-color-border, rgba(80, 61, 43, 0.11));
+}
+
+.story-evidence-card__memories h3 {
+  margin: 0 0 10px;
+  font-size: 1rem;
+}
+
+.story-evidence-card__memories ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.story-evidence-card__memories li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--hdud-color-soft, rgba(80, 61, 43, 0.07));
+}
+
+.story-evidence-card__warning {
+  margin: 0;
+  color: var(--hdud-color-danger, #9c3f35);
+}
+
+.story-evidence-card__lineage {
+  margin-top: 16px;
+  color: var(--hdud-color-muted, #796c60);
+}
+
+.story-evidence-card__lineage pre {
+  overflow: auto;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--hdud-color-soft, rgba(80, 61, 43, 0.08));
+  font-size: .78rem;
+}
+
+@media (max-width: 760px) {
+  .story-evidence-modal__backdrop { padding: 12px; align-items: stretch; }
+  .story-evidence-modal { max-height: calc(100vh - 24px); border-radius: 22px; }
+  .story-evidence-modal__header { padding: 22px; }
+  .story-evidence-modal__content { padding: 18px; }
+  .story-evidence-card__memories li { flex-direction: column; }
+}

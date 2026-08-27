@@ -1,6 +1,12 @@
 // C:\HDUD_DATA\hdud-web-app\src\pages\chapters\components\ChaptersHeader.tsx
 
 import React from "react";
+import {
+  EditorialButton,
+  EditorialHero,
+  EditorialPanel,
+  EditorialToolbar,
+} from "../../../components/hes";
 import type { ChaptersPageUI } from "../styles";
 import type { SortKey, StatusFilter } from "../types";
 
@@ -24,8 +30,19 @@ type Props = {
   onCreateChapter: () => void;
 };
 
+const inputStyle: React.CSSProperties = {
+  minHeight: 44,
+  border: "1px solid var(--hdud-border)",
+  borderRadius: 14,
+  padding: "10px 12px",
+  background: "var(--hdud-tone-page-bg)",
+  color: "var(--hdud-text)",
+  fontSize: 13,
+  fontWeight: 800,
+  outline: "none",
+};
+
 export default function ChaptersHeader({
-  ui,
   mode,
   countLabel,
   microcopy,
@@ -44,65 +61,102 @@ export default function ChaptersHeader({
   onCreateChapter,
 }: Props) {
   return (
-    <div style={ui.headerCard}>
-      <div style={ui.headerGlow} />
-
-      <div style={ui.h1Row}>
-        <div>
-          <h1 style={ui.h1}>Capítulos</h1>
-          <div style={ui.subtitle}>
+    <div style={{ display: "grid", gap: 12 }}>
+      <EditorialHero
+        eyebrow="Capítulos"
+        title="Capítulos vivos"
+        subtitle={
+          <>
             Bom dia, Alexandre. <span style={{ opacity: 0.82 }}>{pulseLabel}</span>
-          </div>
-        </div>
+          </>
+        }
+        metrics={[
+          { label: "Contagem", value: countLabel },
+          { label: "Estado", value: mode === "list" ? "Lista editorial" : "Edição editorial" },
+        ]}
+        actions={
+          <EditorialToolbar align="right" style={{ width: "auto" }}>
+            <EditorialButton
+              variant="primary"
+              onClick={onCreateChapter}
+              disabled={loading || saving}
+              title="Criar um novo capítulo"
+            >
+              + Criar capítulo
+            </EditorialButton>
 
-        <div style={ui.pill}>{countLabel}</div>
-      </div>
+            <EditorialButton
+              onClick={onReloadList}
+              disabled={loading || saving}
+            >
+              {loading ? "Atualizando…" : "Atualizar"}
+            </EditorialButton>
 
-      <div style={{ marginTop: 10, opacity: 0.82, fontWeight: 750, position: "relative", zIndex: 1 }}>
-        {microcopy}
-      </div>
+            <EditorialButton
+              variant={showDiag ? "primary" : "secondary"}
+              onClick={onToggleDiag}
+              disabled={loading || saving}
+            >
+              Diagnóstico
+            </EditorialButton>
+          </EditorialToolbar>
+        }
+      />
 
       {mode === "list" ? (
-        <div style={ui.toolbarRow}>
-          <button
-            type="button"
-            style={ui.btnPrimary}
-            onClick={onCreateChapter}
-            disabled={loading || saving}
-            title="Criar um novo capítulo (rascunho local)"
-          >
-            + Criar capítulo
-          </button>
+        <EditorialPanel variant="soft" radius={20} padding={14}>
+          <EditorialToolbar>
+            <div
+              style={{
+                color: "var(--hdud-muted)",
+                fontSize: 13,
+                fontWeight: 820,
+                lineHeight: 1.45,
+                minWidth: 220,
+                flex: "1 1 260px",
+              }}
+            >
+              {microcopy}
+            </div>
 
-          <div style={ui.spacer} />
+            <div
+              style={{
+                display: "flex",
+                gap: 8,
+                flexWrap: "wrap",
+                justifyContent: "flex-end",
+                alignItems: "center",
+              }}
+            >
+              <input
+                style={{ ...inputStyle, width: 280 }}
+                placeholder="Buscar título, descrição ou #ID…"
+                value={q}
+                onChange={(e) => onQChange(e.target.value)}
+              />
 
-          <input
-            style={{ ...ui.input, width: 280 }}
-            placeholder="Buscar (título, descrição ou #ID)…"
-            value={q}
-            onChange={(e) => onQChange(e.target.value)}
-          />
+              <select
+                style={inputStyle}
+                value={statusFilter}
+                onChange={(e) => onStatusFilterChange(e.target.value as StatusFilter)}
+              >
+                <option value="ALL">Status: Todos</option>
+                <option value="DRAFT">Status: Rascunhos</option>
+                <option value="PUBLIC">Status: Públicos</option>
+              </select>
 
-          <select style={ui.select} value={statusFilter} onChange={(e) => onStatusFilterChange(e.target.value as StatusFilter)}>
-            <option value="ALL">Status: Todos</option>
-            <option value="DRAFT">Status: Rascunhos</option>
-            <option value="PUBLIC">Status: Públicos</option>
-          </select>
-
-          <select style={ui.select} value={sortKey} onChange={(e) => onSortKeyChange(e.target.value as SortKey)}>
-            <option value="RECENT">Mais recentes</option>
-            <option value="OLD">Mais antigos</option>
-            <option value="TITLE">Título</option>
-          </select>
-
-          <button type="button" style={ui.btn} onClick={onReloadList} disabled={loading || saving}>
-            {loading ? "Atualizando…" : "Atualizar"}
-          </button>
-
-          <button type="button" style={showDiag ? ui.btnPrimary : ui.btn} onClick={onToggleDiag} disabled={loading || saving}>
-            Diagnóstico
-          </button>
-        </div>
+              <select
+                style={inputStyle}
+                value={sortKey}
+                onChange={(e) => onSortKeyChange(e.target.value as SortKey)}
+              >
+                <option value="RECENT">Mais recentes</option>
+                <option value="OLD">Mais antigos</option>
+                <option value="TITLE">Título</option>
+              </select>
+            </div>
+          </EditorialToolbar>
+        </EditorialPanel>
       ) : null}
     </div>
   );

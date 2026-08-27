@@ -1,1109 +1,370 @@
 // C:\HDUD_DATA\hdud-web-app\src\pages\PlansPage.tsx
+// GO LIVE 004.9 — Identity Experience System — Plano & Uso FULL
 
 import { useEffect, useMemo, useState } from "react";
+import { IdentityPage } from "../components/identity";
+import { useHdudTheme, type HdudPalette } from "../theme/ThemeProvider";
+import {
+  type PlanItem,
+  type UsageResponse,
+  type SubscriptionResponse,
+  type PlanChangeIntent,
+  getTokenFromStorage,
+  authFetch,
+  formatSeconds,
+  formatMoney,
+  formatDateTime,
+  formatDateOnly,
+  getChangeKind,
+  getPendingHeadline,
+  getPendingSupportingText,
+  getStatusPill,
+  getPendingVisual,
+  getUsageTone,
+  getUsageNarrative,
+  getUsageFooterSignal,
+  getPlanByCode,
+  buildRevenueRecommendation,
+  getRecommendationVisual,
+  getCardRole,
+  getCardMomentCopy,
+  ConfirmationModal,
+} from "./plans/plan-domain";
 
-type PlanItem = {
-  plan_id: number;
-  code: string;
+function formatCycleDate(dateInput?: string | null, subtractOneDay = false) {
+  if (!dateInput) return "data indisponível";
+
+  const raw = String(dateInput).trim();
+  const isoDate = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+
+  let d: Date;
+
+  if (isoDate) {
+    const [, y, m, day] = isoDate;
+    d = new Date(Date.UTC(Number(y), Number(m) - 1, Number(day)));
+  } else {
+    const parsed = new Date(raw);
+    if (Number.isNaN(parsed.getTime())) return "data indisponível";
+    d = new Date(Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate()));
+  }
+
+  if (subtractOneDay) {
+    d.setUTCDate(d.getUTCDate() - 1);
+  }
+
+  return new Intl.DateTimeFormat("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(d);
+}
+
+type PlanFeatureUsage = {
+  code?: string | null;
+  name?: string | null;
+  enforcement_mode?: string | null;
+  value_type?: string | null;
+  unit_code?: string | null;
+  reset_policy?: string | null;
+  bool_value?: boolean | null;
+  int_value?: number | null;
+  string_value?: string | null;
+  consumed_value?: number | null;
+  reserved_value?: number | null;
+  remaining_value?: number | null;
+};
+
+
+function featureByCode(usage: UsageResponse | null, code: string): PlanFeatureUsage | null {
+  const rows = Array.isArray((usage as any)?.features) ? ((usage as any).features as PlanFeatureUsage[]) : [];
+  return rows.find((row) => String(row?.code || "").toUpperCase() === String(code || "").toUpperCase()) || null;
+}
+
+function nonNegativeNumber(value: unknown) {
+  const n = Number(value || 0);
+  return Number.isFinite(n) ? Math.max(0, n) : 0;
+}
+
+function quotaNumbers(feature: PlanFeatureUsage | null) {
+  const total = nonNegativeNumber(feature?.int_value);
+  const consumed = nonNegativeNumber(feature?.consumed_value);
+  const reserved = nonNegativeNumber(feature?.reserved_value);
+  const remaining =
+    feature?.remaining_value != null
+      ? nonNegativeNumber(feature.remaining_value)
+      : Math.max(0, total - consumed - reserved);
+  return { total, consumed, reserved, remaining };
+}
+
+type ComparisonPlanCode = "FREE" | "BASIC" | "PRO" | "PLUS" | "PREMIUM";
+
+type ComparisonPlan = {
+  code: ComparisonPlanCode;
   name: string;
-  max_audio_seconds: number;
-  monthly_seconds: number;
-  price_cents: number;
-  currency_code: string;
-  marketing_label?: string | null;
-  is_featured?: boolean;
-  description_short?: string | null;
+  priceLabel: string;
+  subtitle: string;
+  accent: string;
+  soft: string;
 };
 
-type UsageResponse = {
-  ok: boolean;
-  plan: {
-    code: string;
-    name: string;
-    max_audio_seconds: number;
-    monthly_seconds: number;
-  };
-  usage: {
-    reference_year: number;
-    reference_month: number;
-    consumed_seconds: number;
-    reserved_seconds: number;
-    remaining_seconds: number;
-    audio_count: number;
-  };
+const COMPARISON_PLANS: ComparisonPlan[] = [
+  { code: "FREE", name: "Free", priceLabel: "R$ 0", subtitle: "Para começar sua jornada", accent: "#16355f", soft: "#f8fafc" },
+  { code: "BASIC", name: "Basic", priceLabel: "R$ 29,90", subtitle: "Mais espaço para sua história", accent: "#1655b8", soft: "#f3f7ff" },
+  { code: "PRO", name: "Pro", priceLabel: "R$ 49,90", subtitle: "Dê forma completa ao seu legado", accent: "#24753d", soft: "#f3faf5" },
+  { code: "PLUS", name: "Plus", priceLabel: "R$ 99,90", subtitle: "Exporte e compartilhe seu legado", accent: "#7c4a94", soft: "#fbf6fd" },
+  { code: "PREMIUM", name: "Premium", priceLabel: "R$ 149,90", subtitle: "A experiência máxima da HDUD", accent: "#c88418", soft: "#fff9ed" },
+];
+
+const COMPARISON_ROWS: Array<{
+  section?: string;
+  label: string;
+  values: Record<ComparisonPlanCode, string | boolean>;
+}> = [
+  { section: "FRANQUIAS MENSAIS (CRESCENTES)", label: "Áudio para Transcrição", values: { FREE: "5 min", BASIC: "30 min", PRO: "120 min", PLUS: "300 min", PREMIUM: "600 min" } },
+  { label: "Gerações de Histórias com IA", values: { FREE: "1", BASIC: "5", PRO: "20", PLUS: "50", PREMIUM: "100" } },
+  { label: "Gerações de Capítulos com IA", values: { FREE: "1", BASIC: "5", PRO: "20", PLUS: "50", PREMIUM: "100" } },
+  { label: "Regenerações (Histórias/Capítulos)", values: { FREE: "1", BASIC: "5", PRO: "20", PLUS: "50", PREMIUM: "100" } },
+  { label: "Tamanho Máx. por Arquivo (upload)", values: { FREE: "2 MB", BASIC: "5 MB", PRO: "10 MB", PLUS: "30 MB", PREMIUM: "50 MB" } },
+  { label: "Armazenamento", values: { FREE: "Ilimitado", BASIC: "Ilimitado", PRO: "Ilimitado", PLUS: "Ilimitado", PREMIUM: "Ilimitado" } },
+  { label: "Acervo de Memórias", values: { FREE: "Ilimitado", BASIC: "Ilimitado", PRO: "Ilimitado", PLUS: "Ilimitado", PREMIUM: "Ilimitado" } },
+  { section: "RECURSOS & FUNCIONALIDADES", label: "Registrar Memórias (texto/áudio)", values: { FREE: true, BASIC: true, PRO: true, PLUS: true, PREMIUM: true } },
+  { label: "Classificação Inteligente (MEI Local)", values: { FREE: true, BASIC: true, PRO: true, PLUS: true, PREMIUM: true } },
+  { label: "Mapa da Vida (linhas do tempo)", values: { FREE: "Básico", BASIC: "Básico", PRO: "Completo", PLUS: "Completo", PREMIUM: "Completo" } },
+  { label: "Mensagens & Notificações", values: { FREE: true, BASIC: true, PRO: true, PLUS: true, PREMIUM: true } },
+  { label: "Conexões & Rede HDUD", values: { FREE: true, BASIC: true, PRO: true, PLUS: true, PREMIUM: true } },
+  { label: "Livro / Book Assembly (montagem)", values: { FREE: false, BASIC: false, PRO: true, PLUS: true, PREMIUM: true } },
+  { label: "Gerar PDF do Livro", values: { FREE: false, BASIC: false, PRO: false, PLUS: true, PREMIUM: true } },
+  { label: "Temas & Layouts de Livro", values: { FREE: false, BASIC: false, PRO: "Básico", PLUS: "Avançado", PREMIUM: "Premium" } },
+  { label: "Privacidade & Segurança HDUD", values: { FREE: true, BASIC: true, PRO: true, PLUS: true, PREMIUM: true } },
+  { label: "Suporte", values: { FREE: "Central de Ajuda", BASIC: "Central de Ajuda", PRO: "E-mail", PLUS: "Prioritário (E-mail)", PREMIUM: "Prioritário (E-mail + Chat)" } },
+];
+
+type ComparisonTheme = {
+  overlay: string;
+  panel: string;
+  header: string;
+  headerText: string;
+  headerMuted: string;
+  text: string;
+  muted: string;
+  border: string;
+  softPanel: string;
+  sectionBg: string;
+  sectionText: string;
+  shadow: string;
 };
 
-type SubscriptionPendingChange = {
-  change_id?: number | null;
-  status?: string | null;
-  type: "DOWNGRADE_NEXT_CYCLE" | "CANCEL_AT_PERIOD_END" | string;
-  current_plan_code?: string | null;
-  current_plan_name?: string | null;
-  next_plan_code?: string | null;
-  next_plan_name?: string | null;
-  effective_at?: string | null;
-  requested_at?: string | null;
-  applied_at?: string | null;
-  cancelled_at?: string | null;
+const COMPARISON_THEMES: Record<HdudPalette, ComparisonTheme> = {
+  origem: { overlay: "rgba(28,38,53,.28)", panel: "#fffdf8", header: "linear-gradient(135deg,#fffaf0,#fbf2e4)", headerText: "#10213a", headerMuted: "#5d6d82", text: "#10213a", muted: "#667085", border: "#eadbc3", softPanel: "#fffaf2", sectionBg: "#f4eadb", sectionText: "#10213a", shadow: "0 28px 90px rgba(72,57,39,.24)" },
+  "jardim-vivo": { overlay: "rgba(27,54,43,.24)", panel: "#fbfff9", header: "linear-gradient(135deg,#eff9f1,#fff9ee)", headerText: "#10213a", headerMuted: "#64726a", text: "#10213a", muted: "#64726a", border: "#cfe6d5", softPanel: "#f7fcf8", sectionBg: "#e8f4eb", sectionText: "#183d2b", shadow: "0 28px 90px rgba(45,84,59,.20)" },
+  editorial: { overlay: "rgba(44,38,34,.24)", panel: "#fffdf9", header: "linear-gradient(135deg,#f8f1e9,#fffdf9)", headerText: "#171c27", headerMuted: "#6b6b70", text: "#171c27", muted: "#6b6b70", border: "#e3d6ca", softPanel: "#fffaf6", sectionBg: "#f2e8df", sectionText: "#252525", shadow: "0 28px 90px rgba(70,57,48,.18)" },
+  aurora: { overlay: "rgba(61,49,91,.22)", panel: "#fbf9ff", header: "linear-gradient(135deg,#f3edff,#fffaff)", headerText: "#17182b", headerMuted: "#6e687b", text: "#17182b", muted: "#6e687b", border: "#ddd0ff", softPanel: "#fdfbff", sectionBg: "#eee7ff", sectionText: "#342a55", shadow: "0 28px 90px rgba(72,54,111,.20)" },
+  terra: { overlay: "rgba(75,45,33,.22)", panel: "#fffaf6", header: "linear-gradient(135deg,#fbece3,#fff8f1)", headerText: "#201915", headerMuted: "#74665f", text: "#201915", muted: "#74665f", border: "#edcabc", softPanel: "#fff8f3", sectionBg: "#f6e3d9", sectionText: "#4b3025", shadow: "0 28px 90px rgba(91,55,39,.20)" },
+  noturno: { overlay: "rgba(2,10,22,.80)", panel: "#0b2139", header: "linear-gradient(135deg,#172b3f,#0b2139)", headerText: "#f5f1e8", headerMuted: "#aab5c1", text: "#f5f1e8", muted: "#aab5c1", border: "#29435e", softPanel: "#102943", sectionBg: "#172f49", sectionText: "#d8aa4d", shadow: "0 30px 90px rgba(0,0,0,.48)" },
 };
 
-type SubscriptionResponse = {
-  ok: boolean;
-  subscription: {
-    status:
-      | "ACTIVE"
-      | "PENDING_DOWNGRADE"
-      | "PENDING_CANCELLATION"
-      | "CANCELLED"
-      | string;
-    status_label?: string | null;
-    current_plan_code?: string | null;
-    current_plan_name?: string | null;
-    current_period_start?: string | null;
-    current_period_end?: string | null;
-    pending_change?: SubscriptionPendingChange | null;
-  } | null;
-};
-
-type ChangeKind = "upgrade" | "downgrade" | "cancel";
-
-type PlanChangeIntent = {
-  open: boolean;
-  currentPlan: PlanItem | null;
-  targetPlan: PlanItem | null;
-  kind: ChangeKind;
-};
-
-type RevenueRecommendation = {
-  tone: "safe" | "attention" | "critical" | "recovery";
-  title: string;
-  body: string;
-  targetPlanCode: string | null;
-  targetPlanName: string | null;
-  targetKind: ChangeKind | null;
-  cta: string;
-  badge: string;
-  reason: string;
-};
-
-function getTokenFromStorage(): string | null {
-  return (
-    localStorage.getItem("hdud_access_token") ||
-    localStorage.getItem("HDUD_TOKEN") ||
-    localStorage.getItem("access_token") ||
-    localStorage.getItem("token")
-  );
+function ComparisonValue({ value, textColor }: { value: string | boolean; textColor: string }) {
+  if (typeof value === "boolean") {
+    return (
+      <span
+        aria-label={value ? "Incluído" : "Não incluído"}
+        style={{
+          display: "inline-grid",
+          placeItems: "center",
+          width: 20,
+          height: 20,
+          borderRadius: "50%",
+          background: value ? "#198b49" : "#dc3028",
+          color: "#ffffff",
+          fontSize: 12,
+          fontWeight: 950,
+          lineHeight: 1,
+        }}
+      >
+        {value ? "✓" : "×"}
+      </span>
+    );
+  }
+  return <strong style={{ color: textColor, fontSize: 10.8, fontWeight: 850 }}>{value}</strong>;
 }
 
-function authFetch(url: string, token?: string | null, options: RequestInit = {}) {
-  const headers = new Headers(options.headers || undefined);
-
-  if (!headers.has("Content-Type") && options.body != null) {
-    headers.set("Content-Type", "application/json");
-  }
-
-  if (token) {
-    headers.set("Authorization", `Bearer ${token}`);
-  }
-
-  return fetch(url, {
-    ...options,
-    headers,
-  });
-}
-
-function formatSeconds(sec: number) {
-  if (!sec || sec <= 0) return "0s";
-  const m = Math.floor(sec / 60);
-  const s = sec % 60;
-  if (m === 0) return `${s}s`;
-  if (s === 0) return `${m} min`;
-  return `${m}m ${s}s`;
-}
-
-function formatMoney(priceCents: number, currencyCode = "BRL") {
-  const value = Number(priceCents || 0) / 100;
-  try {
-    return new Intl.NumberFormat("pt-BR", {
-      style: "currency",
-      currency: currencyCode || "BRL",
-    }).format(value);
-  } catch {
-    return `R$ ${value.toFixed(2)}`;
-  }
-}
-
-function formatDateTime(dateInput?: string | null) {
-  if (!dateInput) return "data indisponível";
-
-  const d = new Date(dateInput);
-  if (Number.isNaN(d.getTime())) return "data indisponível";
-
-  return new Intl.DateTimeFormat("pt-BR", {
-    dateStyle: "short",
-    timeStyle: "short",
-  }).format(d);
-}
-
-function formatDateOnly(dateInput?: string | null) {
-  if (!dateInput) return "data indisponível";
-
-  const d = new Date(dateInput);
-  if (Number.isNaN(d.getTime())) return "data indisponível";
-
-  return new Intl.DateTimeFormat("pt-BR", {
-    dateStyle: "full",
-  }).format(d);
-}
-
-function planRank(plan: PlanItem | null | undefined) {
-  if (!plan) return 0;
-
-  const price = Number(plan.price_cents || 0);
-  const monthly = Number(plan.monthly_seconds || 0);
-  const perAudio = Number(plan.max_audio_seconds || 0);
-
-  return price * 1000000 + monthly * 1000 + perAudio;
-}
-
-function getChangeKind(currentPlan: PlanItem | null, targetPlan: PlanItem | null): ChangeKind {
-  if (!targetPlan) return "upgrade";
-
-  const targetCode = String(targetPlan.code || "").trim().toUpperCase();
-  if (["FREE", "CANCEL", "CANCELLED", "CANCELED"].includes(targetCode)) {
-    return "cancel";
-  }
-
-  return planRank(targetPlan) >= planRank(currentPlan) ? "upgrade" : "downgrade";
-}
-
-function getModalTitle(kind: ChangeKind) {
-  if (kind === "upgrade") return "Confirmar evolução de plano";
-  if (kind === "downgrade") return "Confirmar downgrade de plano";
-  return "Confirmar cancelamento";
-}
-
-function getModalLead(kind: ChangeKind) {
-  if (kind === "upgrade") {
-    return "Seu acesso será ampliado imediatamente.";
-  }
-  if (kind === "downgrade") {
-    return "Seu plano será reduzido no próximo ciclo.";
-  }
-  return "Seu acesso atual será mantido até o fim do ciclo vigente.";
-}
-
-function getModalSupportingText(kind: ChangeKind) {
-  if (kind === "upgrade") {
-    return "Ao confirmar, a HDUD amplia sua capacidade agora para manter seu ritmo narrativo sem interrupções.";
-  }
-  if (kind === "downgrade") {
-    return "Ao confirmar, a HDUD agenda a redução com previsibilidade. Seu ciclo atual segue preservado até a virada.";
-  }
-  return "Ao confirmar, a renovação futura é encerrada, mas seu acesso permanece disponível até o fechamento do período atual.";
-}
-
-function getActionLabel(kind: ChangeKind) {
-  if (kind === "upgrade") return "Confirmar upgrade";
-  if (kind === "downgrade") return "Confirmar downgrade";
-  return "Confirmar cancelamento";
-}
-
-function metricDeltaLabel(currentValue: number, targetValue: number) {
-  if (targetValue > currentValue) return "↑";
-  if (targetValue < currentValue) return "↓";
-  return "•";
-}
-
-function buildDifferenceSummary(currentPlan: PlanItem | null, targetPlan: PlanItem | null) {
-  const currentPrice = Number(currentPlan?.price_cents || 0);
-  const targetPrice = Number(targetPlan?.price_cents || 0);
-
-  const currentMonthly = Number(currentPlan?.monthly_seconds || 0);
-  const targetMonthly = Number(targetPlan?.monthly_seconds || 0);
-
-  const currentAudio = Number(currentPlan?.max_audio_seconds || 0);
-  const targetAudio = Number(targetPlan?.max_audio_seconds || 0);
-
-  return {
-    price: {
-      current: currentPrice,
-      target: targetPrice,
-      delta: targetPrice - currentPrice,
-    },
-    monthly: {
-      current: currentMonthly,
-      target: targetMonthly,
-      delta: targetMonthly - currentMonthly,
-    },
-    audio: {
-      current: currentAudio,
-      target: targetAudio,
-      delta: targetAudio - currentAudio,
-    },
-  };
-}
-
-function getPendingHeadline(subscription: SubscriptionResponse["subscription"]) {
-  const pending = subscription?.pending_change;
-  const status = String(subscription?.status || "").toUpperCase();
-
-  if (!pending) return null;
-
-  if (status === "PENDING_CANCELLATION" || pending.type === "CANCEL_AT_PERIOD_END") {
-    return "Cancelamento agendado";
-  }
-
-  if (status === "PENDING_DOWNGRADE" || pending.type === "DOWNGRADE_NEXT_CYCLE") {
-    return "Downgrade agendado";
-  }
-
-  return "Mudança agendada";
-}
-
-function getPendingSupportingText(subscription: SubscriptionResponse["subscription"]) {
-  const pending = subscription?.pending_change;
-  if (!pending) return null;
-
-  if (pending.type === "CANCEL_AT_PERIOD_END") {
-    return `Seu acesso atual permanece ativo até ${formatDateTime(
-      pending.effective_at
-    )}. Após essa data, seu acesso será interrompido e novos conteúdos não poderão ser criados se a continuidade não for retomada.`;
-  }
-
-  return `Seu plano será alterado para ${
-    pending.next_plan_name || pending.next_plan_code || "o próximo plano"
-  } em ${formatDateTime(pending.effective_at)}.`;
-}
-
-function getStatusPill(subscription: SubscriptionResponse["subscription"]) {
-  const status = String(subscription?.status || "").toUpperCase();
-
-  if (status === "PENDING_CANCELLATION") {
-    return {
-      label: "Cancelamento agendado",
-      bg: "#fff1f2",
-      border: "#fecdd3",
-      text: "#9f1239",
-    };
-  }
-
-  if (status === "PENDING_DOWNGRADE") {
-    return {
-      label: "Downgrade agendado",
-      bg: "#fff7ed",
-      border: "#fed7aa",
-      text: "#9a3412",
-    };
-  }
-
-  return {
-    label: "Assinatura ativa",
-    bg: "#f0fdf4",
-    border: "#bbf7d0",
-    text: "#166534",
-  };
-}
-
-function getPendingVisual(pendingType: string) {
-  if (pendingType === "CANCEL_AT_PERIOD_END") {
-    return {
-      border: "#fecaca",
-      background: "linear-gradient(180deg, #fff7f7 0%, #ffffff 100%)",
-      accent: "#b42318",
-      soft: "#fff5f5",
-      title: "⏳ CANCELAMENTO AGENDADO",
-      pillBg: "#fef2f2",
-      pillBorder: "#fecaca",
-      buttonBg: "#ffffff",
-      buttonText: "#b42318",
-      buttonBorder: "#fda4af",
-    };
-  }
-
-  return {
-    border: "#fed7aa",
-    background: "linear-gradient(180deg, #fffaf2 0%, #ffffff 100%)",
-    accent: "#9a3412",
-    soft: "#fffaf0",
-    title: "🔄 MUDANÇA AGENDADA",
-    pillBg: "#fff7ed",
-    pillBorder: "#fed7aa",
-    buttonBg: "#ffffff",
-    buttonText: "#9a3412",
-    buttonBorder: "#fdba74",
-  };
-}
-
-function getUsageTone(usagePercent: number, hasPendingCancellation: boolean) {
-  if (hasPendingCancellation) {
-    return {
-      label: "Risco de saída",
-      color: "#b42318",
-      bg: "#fff1f2",
-      border: "#fecdd3",
-    };
-  }
-
-  if (usagePercent >= 95) {
-    return {
-      label: "Momento crítico",
-      color: "#b42318",
-      bg: "#fef2f2",
-      border: "#fecaca",
-    };
-  }
-
-  if (usagePercent >= 80) {
-    return {
-      label: "Pressão de uso",
-      color: "#b54708",
-      bg: "#fff7ed",
-      border: "#fed7aa",
-    };
-  }
-
-  return {
-    label: "Fluxo saudável",
-    color: "#166534",
-    bg: "#f0fdf4",
-    border: "#bbf7d0",
-  };
-}
-
-function getUsageNarrative(usagePercent: number, hasPendingCancellation: boolean) {
-  if (hasPendingCancellation) {
-    return "Sua assinatura está em rota de saída. A HDUD prioriza recuperação de continuidade neste momento.";
-  }
-
-  if (usagePercent >= 95) {
-    return "Você está muito perto do limite do ciclo. Este é o momento ideal para ampliar capacidade e evitar interrupções.";
-  }
-
-  if (usagePercent >= 80) {
-    return "Seu ritmo de uso está acelerando. Um ajuste de plano agora protege continuidade e reduz fricção nas próximas semanas.";
-  }
-
-  return "Seu uso está sob controle. Ainda assim, a tela acompanha seu momento para recomendar evolução quando fizer sentido.";
-}
-
-function getUsageFooterSignal(usagePercent: number, hasPendingCancellation: boolean) {
-  if (hasPendingCancellation) {
-    return "Sua assinatura está em rota de saída. Reative agora para manter continuidade.";
-  }
-
-  if (usagePercent >= 95) {
-    return "⚠️ Quase no limite do ciclo";
-  }
-
-  if (usagePercent >= 80) {
-    return "Uso elevado com risco de pressão no próximo passo";
-  }
-
-  return "Uso sob controle com acompanhamento inteligente ativo";
-}
-
-function getNextHigherPlan(currentPlan: PlanItem | null, plans: PlanItem[]) {
-  if (!currentPlan) return null;
-
-  const sorted = [...plans].sort((a, b) => planRank(a) - planRank(b));
-  const currentRank = planRank(currentPlan);
-
-  return sorted.find((plan) => planRank(plan) > currentRank) || null;
-}
-
-function getPlanByCode(plans: PlanItem[], code?: string | null) {
-  const planCode = String(code || "").toUpperCase();
-  if (!planCode) return null;
-  return plans.find((plan) => String(plan.code || "").toUpperCase() === planCode) || null;
-}
-
-function buildRevenueRecommendation(params: {
-  plans: PlanItem[];
-  currentPlan: PlanItem | null;
-  usage: UsageResponse | null;
-  subscription: SubscriptionResponse["subscription"] | null;
-}): RevenueRecommendation | null {
-  const { plans, currentPlan, usage, subscription } = params;
-  if (!currentPlan || !usage) return null;
-
-  const usagePercentRaw =
-    Number(usage.plan?.monthly_seconds || 0) > 0
-      ? (Number(usage.usage?.consumed_seconds || 0) / Number(usage.plan?.monthly_seconds || 1)) *
-        100
-      : 0;
-  const usagePercent = Math.max(0, Math.min(100, Math.round(usagePercentRaw)));
-  const pendingType = String(subscription?.pending_change?.type || "").toUpperCase();
-
-  if (pendingType === "CANCEL_AT_PERIOD_END") {
-    return {
-      tone: "recovery",
-      title: "Recupere sua continuidade antes do encerramento",
-      body: "Seu cancelamento já está agendado, mas sua jornada ainda está ativa. Reativar agora preserva seu ritmo, evita ruptura e converte um ponto de saída em retomada de valor.",
-      targetPlanCode: currentPlan.code,
-      targetPlanName: currentPlan.name,
-      targetKind: null,
-      cta: "Reativar plano atual",
-      badge: "Recuperação de receita",
-      reason: "Cancelamento agendado",
-    };
-  }
-
-  if (pendingType === "DOWNGRADE_NEXT_CYCLE") {
-    const plannedPlan = getPlanByCode(plans, subscription?.pending_change?.next_plan_code);
-    return {
-      tone: "attention",
-      title: "Você ainda pode preservar sua capacidade atual",
-      body: plannedPlan
-        ? `Há um downgrade agendado para ${plannedPlan.name}. Se a sua demanda continuar neste ritmo, manter ou ampliar seu plano atual evita compressão de uso no próximo ciclo.`
-        : "Há um downgrade agendado. Se a sua demanda continuar neste ritmo, manter ou ampliar seu plano atual evita compressão de uso no próximo ciclo.",
-      targetPlanCode: currentPlan.code,
-      targetPlanName: currentPlan.name,
-      targetKind: null,
-      cta: "Manter plano atual",
-      badge: "Proteção de valor",
-      reason: "Downgrade agendado",
-    };
-  }
-
-  const nextHigherPlan = getNextHigherPlan(currentPlan, plans);
-
-  if (usagePercent >= 95 && nextHigherPlan) {
-    return {
-      tone: "critical",
-      title: "Evite interrupções no seu fluxo",
-      body: `Você já está em ${usagePercent}% do ciclo. O plano ${nextHigherPlan.name} amplia sua margem operacional agora e reduz risco de bloqueio no momento mais sensível do uso.`,
-      targetPlanCode: nextHigherPlan.code,
-      targetPlanName: nextHigherPlan.name,
-      targetKind: "upgrade",
-      cta: `Fazer upgrade para ${nextHigherPlan.name}`,
-      badge: "Momento crítico",
-      reason: "Uso acima de 95%",
-    };
-  }
-
-  if (usagePercent >= 80 && nextHigherPlan) {
-    return {
-      tone: "attention",
-      title: "Amplie capacidade antes da pressão virar limite",
-      body: `Seu uso está em ${usagePercent}% do ciclo. Este é o melhor ponto para subir de plano com previsibilidade, sem esperar a interrupção acontecer.`,
-      targetPlanCode: nextHigherPlan.code,
-      targetPlanName: nextHigherPlan.name,
-      targetKind: "upgrade",
-      cta: `Ampliar para ${nextHigherPlan.name}`,
-      badge: "Recomendação automática",
-      reason: "Uso elevado",
-    };
-  }
-
-  return {
-    tone: "safe",
-    title: "Sua estrutura atual sustenta bem a jornada",
-    body: "A página de planos segue observando capacidade, risco de interrupção e comportamento de assinatura para reagir no momento certo.",
-    targetPlanCode: null,
-    targetPlanName: null,
-    targetKind: null,
-    cta: "Seguir com plano atual",
-    badge: "Sistema vivo",
-    reason: "Sem pressão imediata",
-  };
-}
-
-function getRecommendationVisual(tone: RevenueRecommendation["tone"]) {
-  if (tone === "recovery") {
-    return {
-      background: "linear-gradient(135deg, #fff1f2 0%, #ffffff 100%)",
-      border: "#fecdd3",
-      accent: "#b42318",
-      soft: "#fff5f5",
-      buttonBg: "#b42318",
-      buttonText: "#ffffff",
-    };
-  }
-
-  if (tone === "critical") {
-    return {
-      background: "linear-gradient(135deg, #fff7ed 0%, #ffffff 100%)",
-      border: "#fed7aa",
-      accent: "#b54708",
-      soft: "#fffaf0",
-      buttonBg: "#111827",
-      buttonText: "#ffffff",
-    };
-  }
-
-  if (tone === "attention") {
-    return {
-      background: "linear-gradient(135deg, #f8fafc 0%, #ffffff 100%)",
-      border: "#dbeafe",
-      accent: "#1d4ed8",
-      soft: "#eff6ff",
-      buttonBg: "#111827",
-      buttonText: "#ffffff",
-    };
-  }
-
-  return {
-    background: "linear-gradient(135deg, #f0fdf4 0%, #ffffff 100%)",
-    border: "#bbf7d0",
-    accent: "#166534",
-    soft: "#f0fdf4",
-    buttonBg: "#ffffff",
-    buttonText: "#166534",
-  };
-}
-
-function getCardRole(params: {
-  plan: PlanItem;
-  currentPlan: PlanItem | null;
-  subscription: SubscriptionResponse["subscription"] | null;
-  recommendation: RevenueRecommendation | null;
-}) {
-  const { plan, currentPlan, subscription, recommendation } = params;
-
-  const planCodeUpper = String(plan.code || "").toUpperCase();
-  const currentPlanCode = String(currentPlan?.code || "").toUpperCase();
-  const pendingType = String(subscription?.pending_change?.type || "").toUpperCase();
-  const recommendedPlanCode = String(recommendation?.targetPlanCode || "").toUpperCase();
-
-  if (planCodeUpper === currentPlanCode) return "current";
-  if (pendingType === "CANCEL_AT_PERIOD_END") {
-    if (recommendedPlanCode && planCodeUpper === recommendedPlanCode) return "primary";
-    if (planRank(plan) > planRank(currentPlan)) return "recovery-upgrade";
-    if (planCodeUpper === "FREE") return "cancel-destination";
-    return "secondary";
-  }
-
-  if (pendingType === "DOWNGRADE_NEXT_CYCLE") {
-    if (recommendedPlanCode && planCodeUpper === recommendedPlanCode) return "primary";
-    return "secondary";
-  }
-
-  if (recommendedPlanCode && planCodeUpper === recommendedPlanCode) return "primary";
-  return "default";
-}
-
-function getCardMomentCopy(params: {
-  plan: PlanItem;
-  currentPlan: PlanItem | null;
-  usagePercent: number;
-  subscription: SubscriptionResponse["subscription"] | null;
-  isPendingTarget: boolean;
-  isPendingCancelCard: boolean;
-  recommendation: RevenueRecommendation | null;
-}) {
-  const {
-    plan,
-    currentPlan,
-    usagePercent,
-    subscription,
-    isPendingTarget,
-    isPendingCancelCard,
-    recommendation,
-  } = params;
-
-  const kind = getChangeKind(currentPlan, plan);
-  const pendingType = String(subscription?.pending_change?.type || "").toUpperCase();
-  const cardRole = getCardRole({
-    plan,
-    currentPlan,
-    subscription,
-    recommendation,
-  });
-
-  if (isPendingTarget || isPendingCancelCard) {
-    return {
-      eyebrow: "Mudança já programada",
-      body: "Este destino já está registrado no ciclo atual.",
-      cta: "Já agendado",
-    };
-  }
-
-  if (pendingType === "CANCEL_AT_PERIOD_END") {
-    if (cardRole === "primary") {
-      return {
-        eyebrow: "Recuperação principal",
-        body: "Este é o caminho prioritário para reverter a saída e manter sua continuidade ativa.",
-        cta: `Retomar com ${plan.name}`,
-      };
-    }
-
-    if (cardRole === "recovery-upgrade") {
-      return {
-        eyebrow: "Alternativa premium",
-        body: "Você também pode retomar sua jornada já ampliando capacidade e margem operacional.",
-        cta: `Retomar com ${plan.name}`,
-      };
-    }
-
-    if (cardRole === "secondary") {
-      return {
-        eyebrow: "Alternativa secundária",
-        body: "Esta opção existe como ajuste de catálogo, mas não deve competir com a reativação principal neste momento.",
-        cta: `Ver ${plan.name}`,
-      };
-    }
-
-    if (kind === "cancel") {
-      return {
-        eyebrow: "Saída já registrada",
-        body: "O cancelamento já está programado para o fechamento do ciclo.",
-        cta: "Cancelamento agendado",
-      };
-    }
-  }
-
-  if (pendingType === "DOWNGRADE_NEXT_CYCLE" && kind === "upgrade") {
-    return {
-      eyebrow: "Proteção do ritmo",
-      body: "Você pode substituir o downgrade agendado por mais capacidade agora.",
-      cta: `Ampliar para ${plan.name}`,
-    };
-  }
-
-  if (kind === "upgrade") {
-    if (usagePercent >= 95) {
-      return {
-        eyebrow: "Evitar interrupção",
-        body: "Este upgrade amplia sua margem imediatamente no momento mais crítico do ciclo.",
-        cta: `Evitar interrupção com ${plan.name}`,
-      };
-    }
-
-    if (usagePercent >= 80) {
-      return {
-        eyebrow: "Ampliar capacidade",
-        body: "Seu uso está pressionando o ciclo. Este plano reduz risco e aumenta previsibilidade.",
-        cta: `Ampliar para ${plan.name}`,
-      };
-    }
-
-    return {
-      eyebrow: "Evolução de plano",
-      body: "Este plano sustenta crescimento e mais liberdade operacional na jornada narrativa.",
-      cta: `Evoluir para ${plan.name}`,
-    };
-  }
-
-  if (kind === "downgrade") {
-    return {
-      eyebrow: "Ajuste de custo",
-      body: "A redução é aplicada no próximo ciclo, preservando o acesso atual até a virada, mas com menos capacidade mensal e risco de limitar sua produção se o ritmo continuar.",
-      cta: `Agendar ${plan.name}`,
-    };
-  }
-
-  return {
-    eyebrow: "Encerrar renovação",
-    body: "A assinatura segue ativa até o fim do ciclo, sem corte imediato de acesso.",
-    cta: "Cancelar no fim do ciclo",
-  };
-}
-
-function ConfirmationModal({
+function PlansComparisonModal({
   open,
-  currentPlan,
-  targetPlan,
-  kind,
-  busy,
-  onCancel,
-  onConfirm,
+  currentPlanCode,
+  plans,
+  onClose,
+  onSelectPlan,
 }: {
   open: boolean;
-  currentPlan: PlanItem | null;
-  targetPlan: PlanItem | null;
-  kind: ChangeKind;
-  busy: boolean;
-  onCancel: () => void;
-  onConfirm: () => void;
+  currentPlanCode: string;
+  plans: PlanItem[];
+  onClose: () => void;
+  onSelectPlan: (plan: PlanItem) => void;
 }) {
-  if (!open || !targetPlan) return null;
+  const { palette } = useHdudTheme();
+  const theme = COMPARISON_THEMES[palette];
+  const isNight = palette === "noturno";
 
-  const diff = buildDifferenceSummary(currentPlan, targetPlan);
-  const title = getModalTitle(kind);
-  const lead = getModalLead(kind);
-  const supportingText = getModalSupportingText(kind);
+  useEffect(() => {
+    if (!open) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  const planBackground = (plan: ComparisonPlan) =>
+    isNight
+      ? `color-mix(in srgb, ${plan.accent} 20%, ${theme.panel})`
+      : `linear-gradient(180deg, ${plan.soft} 0%, color-mix(in srgb, ${plan.soft} 72%, ${theme.panel}) 100%)`;
+
+  const planCellBackground = (plan: ComparisonPlan) =>
+    isNight
+      ? `color-mix(in srgb, ${plan.accent} 10%, ${theme.panel})`
+      : `color-mix(in srgb, ${plan.soft} 70%, ${theme.panel})`;
+
+  const columnTemplate = "300px repeat(5, minmax(145px, 1fr))";
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={title}
-      onClick={busy ? undefined : onCancel}
+      aria-label="Comparativo dos planos HDUD"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
       style={{
         position: "fixed",
         inset: 0,
-        background: "rgba(15,23,42,0.55)",
-        backdropFilter: "blur(6px)",
-        zIndex: 1200,
+        zIndex: 10000,
+        background: theme.overlay,
+        backdropFilter: "blur(5px)",
+        padding: "28px 36px",
+        boxSizing: "border-box",
+        overflow: "auto",
         display: "grid",
         placeItems: "center",
-        padding: 24,
       }}
     >
       <div
-        onClick={(e) => e.stopPropagation()}
+        onMouseDown={(event) => event.stopPropagation()}
         style={{
-          width: "100%",
-          maxWidth: 760,
-          background: "#ffffff",
-          borderRadius: 24,
-          border: "1px solid #e5e7eb",
-          boxShadow: "0 30px 80px rgba(15,23,42,0.28)",
-          overflow: "hidden",
+          width: "min(1660px, calc(100vw - 72px))",
+          minWidth: 1120,
+          maxHeight: "calc(100vh - 56px)",
+          overflow: "auto",
+          boxSizing: "border-box",
+          borderRadius: 18,
+          background: theme.panel,
+          border: `1px solid ${theme.border}`,
+          boxShadow: theme.shadow,
+          color: theme.text,
+          fontFamily: 'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
         }}
       >
         <div
           style={{
-            padding: "24px 24px 18px 24px",
-            borderBottom: "1px solid #eef2f7",
-            background:
-              kind === "upgrade"
-                ? "linear-gradient(180deg, #f8fafc 0%, #ffffff 100%)"
-                : kind === "downgrade"
-                  ? "linear-gradient(180deg, #fffaf0 0%, #ffffff 100%)"
-                  : "linear-gradient(180deg, #fff5f5 0%, #ffffff 100%)",
+            width: "100%",
+            overflow: "hidden",
+            borderRadius: 18,
+            background: theme.panel,
           }}
         >
           <div
             style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 8,
-              borderRadius: 999,
-              padding: "8px 12px",
-              fontSize: 12,
-              fontWeight: 900,
-              color:
-                kind === "upgrade"
-                  ? "#0f172a"
-                  : kind === "downgrade"
-                    ? "#9a3412"
-                    : "#b42318",
-              background:
-                kind === "upgrade"
-                  ? "#eef2ff"
-                  : kind === "downgrade"
-                    ? "#fff7ed"
-                    : "#fef2f2",
+              display: "grid",
+              gridTemplateColumns: columnTemplate,
+              borderBottom: `1px solid ${theme.border}`,
             }}
           >
-            <span>💳</span>
-            <span>
-              {kind === "upgrade"
-                ? "Upgrade"
-                : kind === "downgrade"
-                  ? "Downgrade"
-                  : "Cancelamento"}
-            </span>
+            <div
+              style={{
+                minHeight: 118,
+                padding: "14px 30px",
+                background: theme.softPanel,
+                display: "flex",
+                alignItems: "center",
+                boxSizing: "border-box",
+              }}
+            >
+              <div style={{ display: "flex", alignItems: "center", gap: 14, minWidth: 0 }}>
+                <div aria-label="HDUD" style={{ width: 34, height: 34, flexShrink: 0, display: "grid", placeItems: "center", color: isNight ? theme.headerText : "#0b4f87" }}>
+                  <span aria-hidden="true" style={{ display: "inline-block", width: 29, height: 29, border: "3px solid currentColor", borderRadius: "50%", boxSizing: "border-box", position: "relative" }}>
+                    <span style={{ position: "absolute", inset: 5, border: "3px solid currentColor", borderRadius: "50%" }} />
+                    <span style={{ position: "absolute", width: 8, height: 3, right: -5, top: 12, background: "currentColor", borderRadius: 999 }} />
+                  </span>
+                </div>
+                <div style={{ width: 1, height: 40, background: theme.border, flexShrink: 0 }} />
+                <div style={{ fontFamily: 'Georgia, "Times New Roman", serif', fontSize: 26, lineHeight: 1, fontWeight: 800, color: theme.headerText, whiteSpace: "nowrap" }}>Planos</div>
+              </div>
+            </div>
+
+            {COMPARISON_PLANS.map((plan) => {
+              const isCurrent = currentPlanCode === plan.code;
+              return (
+                <div key={plan.code} style={{ minHeight: 118, padding: "13px 9px 10px", textAlign: "center", background: planBackground(plan), color: isNight ? theme.headerText : theme.text, borderTop: "none", borderLeft: `1px solid ${theme.border}`, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", boxSizing: "border-box" }}>
+                  <div style={{ fontSize: 16.5, fontWeight: 950, textTransform: "uppercase", color: isNight ? theme.headerText : plan.accent }}>{plan.name}</div>
+                  <div style={{ marginTop: 8, fontSize: 11.8, lineHeight: 1.3, minHeight: 31, maxWidth: 182, fontWeight: 760 }}>
+                    {plan.code === "FREE" ? "Comece sua história" : plan.code === "PRO" ? "Construa seu livro" : plan.code === "PLUS" ? "Exporte seu legado" : plan.code === "PREMIUM" ? "Experiência completa HDUD" : plan.subtitle}
+                  </div>
+                  {plan.code === "BASIC" && <div style={{ marginTop: 6, borderRadius: 999, padding: "4px 12px", background: plan.accent, color: "#fff", fontSize: 10.5, fontWeight: 900 }}>Menos de R$ 1 por dia</div>}
+                  {isCurrent && <div style={{ marginTop: 6, borderRadius: 999, padding: "3px 11px", border: `1px solid ${plan.accent}`, color: isNight ? theme.headerText : plan.accent, fontSize: 10, fontWeight: 900 }}>SEU PLANO</div>}
+                </div>
+              );
+            })}
           </div>
 
-          <h2
-            style={{
-              margin: "14px 0 8px 0",
-              fontSize: 28,
-              lineHeight: 1.1,
-              fontWeight: 900,
-              color: "#111827",
-            }}
-          >
-            {title}
-          </h2>
+          {COMPARISON_ROWS.map((row, index) => (
+            <div key={`${row.label}-${index}`}>
+              {row.section && <div style={{ padding: "3px 20px", background: theme.sectionBg, color: theme.sectionText, fontSize: 10.5, fontWeight: 950, letterSpacing: 0.28, borderBottom: `1px solid ${theme.border}` }}>{row.section}</div>}
+              <div style={{ display: "grid", gridTemplateColumns: columnTemplate, borderBottom: `1px solid ${theme.border}` }}>
+                <div style={{ minHeight: 23, padding: "3px 20px", fontSize: 10.8, lineHeight: 1.2, fontWeight: 760, color: theme.text, background: theme.panel, display: "flex", alignItems: "center", boxSizing: "border-box" }}>{row.label}</div>
+                {COMPARISON_PLANS.map((plan) => <div key={plan.code} style={{ minHeight: 23, padding: "2px 8px", textAlign: "center", background: planCellBackground(plan), borderLeft: `1px solid ${theme.border}`, display: "grid", placeItems: "center", boxSizing: "border-box" }}><ComparisonValue value={row.values[plan.code]} textColor={isNight ? theme.headerText : theme.text} /></div>)}
+              </div>
+            </div>
+          ))}
 
-          <div
-            style={{
-              fontSize: 16,
-              fontWeight: 800,
-              color:
-                kind === "upgrade"
-                  ? "#0f172a"
-                  : kind === "downgrade"
-                    ? "#9a3412"
-                    : "#b42318",
-            }}
-          >
-            {lead}
-          </div>
-
-          <div
-            style={{
-              marginTop: 8,
-              fontSize: 14,
-              lineHeight: 1.6,
-              color: "#4b5563",
-              maxWidth: 620,
-            }}
-          >
-            {supportingText}
+          <div style={{ display: "grid", gridTemplateColumns: columnTemplate, borderTop: `1px solid ${theme.border}` }}>
+            <div style={{ padding: "6px 20px 7px", background: theme.softPanel, color: theme.text }}>
+              <div style={{ fontSize: 11.5, fontWeight: 950 }}>VALOR MENSAL</div>
+              <div style={{ marginTop: 2, fontSize: 10, color: theme.muted }}>Cancele quando quiser.</div>
+            </div>
+            {COMPARISON_PLANS.map((plan) => {
+              const livePlan = plans.find((item) => String(item.code || "").toUpperCase() === plan.code) || null;
+              const isCurrent = currentPlanCode === plan.code;
+              return (
+                <div key={plan.code} style={{ padding: "5px 12px 7px", textAlign: "center", background: planCellBackground(plan), borderLeft: `1px solid ${theme.border}` }}>
+                  <div style={{ fontSize: 18.5, fontWeight: 950, color: isNight ? theme.headerText : plan.accent }}>{plan.priceLabel}</div>
+                  <button type="button" disabled={isCurrent || !livePlan} onClick={() => { if (!livePlan) return; onClose(); onSelectPlan(livePlan); }} style={{ marginTop: 4, width: "100%", border: isCurrent ? `1px solid ${theme.border}` : "none", borderRadius: 10, padding: "5px 8px", background: isCurrent ? theme.softPanel : plan.accent, color: isCurrent ? theme.muted : "#ffffff", fontWeight: 900, fontSize: 10.5, cursor: isCurrent || !livePlan ? "default" : "pointer", opacity: !livePlan ? 0.5 : 1 }}>
+                    {isCurrent ? "Plano atual" : livePlan ? plan.code === "FREE" ? "Usar plano Free" : `Escolher ${plan.name}` : "Indisponível"}
+                  </button>
+                </div>
+              );
+            })}
           </div>
         </div>
 
-        <div style={{ padding: 24, display: "grid", gap: 18 }}>
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "1fr auto 1fr",
-              gap: 14,
-              alignItems: "stretch",
-            }}
-          >
-            <div
-              style={{
-                border: "1px solid #e5e7eb",
-                borderRadius: 18,
-                padding: 16,
-                background: "#f8fafc",
-              }}
-            >
-              <div style={{ fontSize: 12, color: "#6b7280", fontWeight: 800 }}>
-                Plano atual
-              </div>
-              <div style={{ marginTop: 6, fontSize: 22, fontWeight: 900, color: "#111827" }}>
-                {currentPlan?.name || "Plano atual"}
-              </div>
-              <div style={{ marginTop: 10, fontSize: 13, color: "#475467", display: "grid", gap: 6 }}>
-                <div>
-                  Mensal:{" "}
-                  <strong>{formatMoney(currentPlan?.price_cents || 0, currentPlan?.currency_code || "BRL")}</strong>
-                </div>
-                <div>
-                  Por áudio: <strong>{formatSeconds(currentPlan?.max_audio_seconds || 0)}</strong>
-                </div>
-                <div>
-                  Por mês: <strong>{formatSeconds(currentPlan?.monthly_seconds || 0)}</strong>
-                </div>
-              </div>
-            </div>
-
-            <div
-              style={{
-                display: "grid",
-                placeItems: "center",
-                fontSize: 28,
-                fontWeight: 900,
-                color: "#98a2b3",
-                minWidth: 40,
-              }}
-            >
-              →
-            </div>
-
-            <div
-              style={{
-                border:
-                  kind === "upgrade"
-                    ? "1px solid #c7d2fe"
-                    : kind === "downgrade"
-                      ? "1px solid #fed7aa"
-                      : "1px solid #fecaca",
-                borderRadius: 18,
-                padding: 16,
-                background:
-                  kind === "upgrade"
-                    ? "#f8faff"
-                    : kind === "downgrade"
-                      ? "#fffaf5"
-                      : "#fff8f8",
-              }}
-            >
-              <div style={{ fontSize: 12, color: "#6b7280", fontWeight: 800 }}>
-                Novo plano
-              </div>
-              <div style={{ marginTop: 6, fontSize: 22, fontWeight: 900, color: "#111827" }}>
-                {targetPlan.name}
-              </div>
-              <div style={{ marginTop: 10, fontSize: 13, color: "#475467", display: "grid", gap: 6 }}>
-                <div>
-                  Mensal:{" "}
-                  <strong>{formatMoney(targetPlan.price_cents, targetPlan.currency_code)}</strong>
-                </div>
-                <div>
-                  Por áudio: <strong>{formatSeconds(targetPlan.max_audio_seconds)}</strong>
-                </div>
-                <div>
-                  Por mês: <strong>{formatSeconds(targetPlan.monthly_seconds)}</strong>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div
-            style={{
-              border: "1px solid #eef2f7",
-              borderRadius: 18,
-              padding: 18,
-              background: "#ffffff",
-            }}
-          >
-            <div style={{ fontSize: 13, fontWeight: 900, color: "#111827", marginBottom: 12 }}>
-              Diferença entre os planos
-            </div>
-
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
-                gap: 12,
-              }}
-            >
-              <div
-                style={{
-                  border: "1px solid #eef2f7",
-                  borderRadius: 14,
-                  padding: 14,
-                  background: "#fcfcfd",
-                }}
-              >
-                <div style={{ fontSize: 12, color: "#667085", fontWeight: 800 }}>Valor mensal</div>
-                <div style={{ marginTop: 8, fontSize: 16, fontWeight: 900, color: "#111827" }}>
-                  {metricDeltaLabel(diff.price.current, diff.price.target)}{" "}
-                  {formatMoney(diff.price.target, targetPlan.currency_code)}
-                </div>
-                <div style={{ marginTop: 6, fontSize: 12, color: "#667085" }}>
-                  Atual: {formatMoney(diff.price.current, currentPlan?.currency_code || targetPlan.currency_code)}
-                </div>
-              </div>
-
-              <div
-                style={{
-                  border: "1px solid #eef2f7",
-                  borderRadius: 14,
-                  padding: 14,
-                  background: "#fcfcfd",
-                }}
-              >
-                <div style={{ fontSize: 12, color: "#667085", fontWeight: 800 }}>Limite por áudio</div>
-                <div style={{ marginTop: 8, fontSize: 16, fontWeight: 900, color: "#111827" }}>
-                  {metricDeltaLabel(diff.audio.current, diff.audio.target)}{" "}
-                  {formatSeconds(diff.audio.target)}
-                </div>
-                <div style={{ marginTop: 6, fontSize: 12, color: "#667085" }}>
-                  Atual: {formatSeconds(diff.audio.current)}
-                </div>
-              </div>
-
-              <div
-                style={{
-                  border: "1px solid #eef2f7",
-                  borderRadius: 14,
-                  padding: 14,
-                  background: "#fcfcfd",
-                }}
-              >
-                <div style={{ fontSize: 12, color: "#667085", fontWeight: 800 }}>Capacidade mensal</div>
-                <div style={{ marginTop: 8, fontSize: 16, fontWeight: 900, color: "#111827" }}>
-                  {metricDeltaLabel(diff.monthly.current, diff.monthly.target)}{" "}
-                  {formatSeconds(diff.monthly.target)}
-                </div>
-                <div style={{ marginTop: 6, fontSize: 12, color: "#667085" }}>
-                  Atual: {formatSeconds(diff.monthly.current)}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div
-            style={{
-              borderRadius: 16,
-              padding: 16,
-              background:
-                kind === "upgrade"
-                  ? "#f8fafc"
-                  : kind === "downgrade"
-                    ? "#fffaf0"
-                    : "#fff5f5",
-              border:
-                kind === "upgrade"
-                  ? "1px solid #e5e7eb"
-                  : kind === "downgrade"
-                    ? "1px solid #fed7aa"
-                    : "1px solid #fecaca",
-            }}
-          >
-            <div style={{ fontSize: 13, fontWeight: 900, color: "#111827" }}>
-              Impacto desta decisão
-            </div>
-            <div style={{ marginTop: 8, fontSize: 14, lineHeight: 1.6, color: "#475467" }}>
-              {kind === "upgrade" && (
-                <>
-                  A confirmação amplia sua capacidade agora e reforça a continuidade da experiência.
-                </>
-              )}
-              {kind === "downgrade" && (
-                <>
-                  A confirmação agenda a redução para o próximo ciclo, preservando o acesso atual até a virada.
-                </>
-              )}
-              {kind === "cancel" && (
-                <>
-                  A confirmação encerra a renovação futura sem ruptura abrupta do ciclo já contratado.
-                </>
-              )}
-            </div>
-          </div>
-
-          <div
-            style={{
-              display: "flex",
-              justifyContent: "flex-end",
-              gap: 12,
-              paddingTop: 2,
-            }}
-          >
-            <button
-              type="button"
-              onClick={onCancel}
-              disabled={busy}
-              style={{
-                border: "1px solid #d0d5dd",
-                borderRadius: 12,
-                padding: "12px 16px",
-                background: "#ffffff",
-                color: "#344054",
-                cursor: busy ? "default" : "pointer",
-                fontWeight: 900,
-                fontSize: 14,
-                minWidth: 128,
-                opacity: busy ? 0.7 : 1,
-              }}
-            >
-              Voltar
-            </button>
-
-            <button
-              type="button"
-              onClick={onConfirm}
-              disabled={busy}
-              style={{
-                border: "none",
-                borderRadius: 12,
-                padding: "12px 18px",
-                background:
-                  kind === "upgrade"
-                    ? "#111827"
-                    : kind === "downgrade"
-                      ? "#b54708"
-                      : "#b42318",
-                color: "#ffffff",
-                cursor: busy ? "default" : "pointer",
-                fontWeight: 900,
-                fontSize: 14,
-                minWidth: 190,
-                opacity: busy ? 0.8 : 1,
-                boxShadow: "0 10px 20px rgba(15,23,42,0.16)",
-              }}
-            >
-              {busy ? "Processando..." : getActionLabel(kind)}
-            </button>
-          </div>
+        <div style={{ width: "100%", padding: "9px 18px 10px", borderTop: `1px solid ${theme.border}`, textAlign: "center", color: theme.muted, fontSize: 9.5, boxSizing: "border-box", background: theme.panel }}>
+          As franquias mensais não acumulam. Ao virar o ciclo, o saldo zera e uma nova franquia mensal é liberada.
         </div>
       </div>
     </div>
   );
 }
 
+
 export default function PlansPage() {
   const token = useMemo(() => getTokenFromStorage(), []);
+  const [comparisonOpen, setComparisonOpen] = useState(false);
   const [plans, setPlans] = useState<PlanItem[]>([]);
   const [usage, setUsage] = useState<UsageResponse | null>(null);
   const [subscription, setSubscription] = useState<SubscriptionResponse["subscription"] | null>(null);
@@ -1149,7 +410,15 @@ export default function PlansPage() {
       }
 
       if (plansJson?.ok) {
-        setPlans(Array.isArray(plansJson.items) ? plansJson.items : []);
+        setPlans(
+          Array.isArray(plansJson.items)
+            ? plansJson.items.filter((plan: PlanItem) => {
+                const code = String(plan?.code || "").trim().toUpperCase();
+                const name = String(plan?.name || "").trim().toUpperCase();
+                return code !== "INTERNAL" && code !== "INTERNAL_PLAN" && name !== "INTERNAL PLAN";
+              })
+            : []
+        );
       } else {
         setPlans([]);
       }
@@ -1198,6 +467,31 @@ export default function PlansPage() {
     return Math.max(0, Math.min(100, Math.round(((consumed + reserved) / monthly) * 100)));
   }, [usage]);
 
+  const monthlyQuotaSnapshot = useMemo(() => {
+    const audioFeature = featureByCode(usage, "AUDIO_TRANSCRIPTION_SECONDS");
+    const storyFeature = featureByCode(usage, "STORY_AI_GENERATION_COUNT");
+    const chapterFeature = featureByCode(usage, "CHAPTER_AI_GENERATION_COUNT");
+    const regenerationFeature = featureByCode(usage, "AI_REGENERATION_COUNT");
+
+    const audio = quotaNumbers(audioFeature);
+    const story = quotaNumbers(storyFeature);
+    const chapter = quotaNumbers(chapterFeature);
+    const regeneration = quotaNumbers(regenerationFeature);
+
+    // Compatibilidade com o contrato legado de áudio enquanto o backend
+    // continua retornando o primeiro resultset histórico.
+    if (!audio.total) {
+      audio.total = nonNegativeNumber(usage?.plan?.monthly_seconds);
+      audio.consumed = nonNegativeNumber(usage?.usage?.consumed_seconds);
+      audio.reserved = nonNegativeNumber(usage?.usage?.reserved_seconds);
+      audio.remaining = nonNegativeNumber(usage?.usage?.remaining_seconds);
+    }
+
+    return { audio, story, chapter, regeneration };
+  }, [usage]);
+
+
+
   const statusPill = useMemo(() => getStatusPill(subscription), [subscription]);
   const pendingHeadline = useMemo(() => getPendingHeadline(subscription), [subscription]);
   const pendingSupportingText = useMemo(
@@ -1206,14 +500,24 @@ export default function PlansPage() {
   );
 
   const renewalDateText = useMemo(() => {
-    return subscription?.current_period_end ? formatDateOnly(subscription.current_period_end) : "data indisponível";
+    return subscription?.current_period_end
+      ? formatCycleDate(subscription.current_period_end, true)
+      : "data indisponível";
   }, [subscription?.current_period_end]);
+
+  const cycleStartDateText = useMemo(() => {
+    return subscription?.current_period_start
+      ? formatCycleDate(subscription.current_period_start)
+      : "data indisponível";
+  }, [subscription?.current_period_start]);
 
   const effectiveDateText = useMemo(() => {
     return pendingSubscriptionChange?.effective_at
       ? formatDateOnly(pendingSubscriptionChange.effective_at)
       : "data indisponível";
   }, [pendingSubscriptionChange?.effective_at]);
+
+  const shouldShowCycleDates = !!subscription?.current_period_end;
 
   const usageTone = useMemo(
     () => getUsageTone(usagePercent, pendingType === "CANCEL_AT_PERIOD_END"),
@@ -1398,11 +702,14 @@ export default function PlansPage() {
   }
 
   return (
-    <div
+    <IdentityPage
+      className="hdud-plans-hes-page"
       style={{
         minHeight: "100vh",
-        background: "#f6f7fb",
-        color: "#111827",
+        width: "100%",
+        color: "var(--hdud-text)",
+        background:
+          "radial-gradient(920px 420px at 8% 0%, color-mix(in srgb, var(--hdud-accent-bg) 74%, transparent) 0%, transparent 58%), radial-gradient(760px 360px at 100% 2%, color-mix(in srgb, var(--hdud-warn-bg) 40%, transparent) 0%, transparent 66%), var(--hdud-bg)",
       }}
     >
       <ConfirmationModal
@@ -1415,16 +722,50 @@ export default function PlansPage() {
         onConfirm={confirmPlanChange}
       />
 
+      <PlansComparisonModal
+        open={comparisonOpen}
+        currentPlanCode={currentPlanCode}
+        plans={plans}
+        onClose={() => setComparisonOpen(false)}
+        onSelectPlan={openPlanConfirmation}
+      />
+
       <div
         style={{
           width: "100%",
-          maxWidth: 1040,
+          maxWidth: 1120,
           margin: "0 auto",
-          padding: "10px 0 26px",
+          padding: "10px 0 32px",
           boxSizing: "border-box",
+          position: "relative",
         }}
       >
-        <div style={{ marginBottom: 18 }}>
+        <div
+          style={{
+            position: "relative",
+            overflow: "hidden",
+            borderRadius: 30,
+            border: "1px solid color-mix(in srgb, var(--hdud-border) 82%, transparent)",
+            background:
+              "linear-gradient(180deg, color-mix(in srgb, var(--hdud-surface) 96%, transparent), color-mix(in srgb, var(--hdud-surface-2) 98%, transparent))",
+            boxShadow:
+              "0 26px 78px color-mix(in srgb, var(--hdud-shadow-2) 20%, transparent), inset 0 1px 0 rgba(255,255,255,0.26)",
+            padding: 12,
+            marginBottom: 18,
+          }}
+        >
+          <div
+            aria-hidden
+            style={{
+              position: "absolute",
+              inset: 0,
+              pointerEvents: "none",
+              background:
+                "radial-gradient(680px 260px at 14% 0%, color-mix(in srgb, var(--hdud-accent-bg) 70%, transparent), transparent 72%), radial-gradient(560px 220px at 92% 4%, color-mix(in srgb, var(--hdud-warn-bg) 48%, transparent), transparent 76%)",
+              opacity: 0.92,
+            }}
+          />
+          <div style={{ position: "relative", zIndex: 1 }}>
           <div
             style={{
               display: "inline-flex",
@@ -1432,16 +773,16 @@ export default function PlansPage() {
               gap: 8,
               padding: "8px 12px",
               borderRadius: 999,
-              background: "#ffffff",
-              border: "1px solid #e5e7eb",
+              background: "color-mix(in srgb, var(--hdud-accent-bg) 88%, transparent)",
+              border: "1px solid var(--hdud-accent-border)",
               fontSize: 12,
-              fontWeight: 900,
-              color: "#111827",
+              fontWeight: 950,
+              color: "var(--hdud-text)",
               marginBottom: 12,
             }}
           >
-            <span>💸</span>
-            <span>Revenue Engine HDUD</span>
+            <span>✦</span>
+            <span>Plano & Uso</span>
           </div>
 
           <h1
@@ -1452,23 +793,48 @@ export default function PlansPage() {
               fontWeight: 900,
             }}
           >
-            Planos HDUD
+            Plano & Uso
           </h1>
-          <div style={{ marginTop: 8, fontSize: 14, color: "#6b7280", maxWidth: 860 }}>
-            A tela agora reage ao seu momento de uso, risco de interrupção e contexto de assinatura
-            para recomendar evolução, recuperação e continuidade com linguagem premium da HDUD.
+          <div style={{ marginTop: 10, fontSize: 15, lineHeight: 1.65, color: "var(--hdud-muted)", maxWidth: 860, fontWeight: 650 }}>
+            A HDUD acompanha sua capacidade de voz, seu ciclo atual e os sinais de continuidade para proteger o ritmo da sua história.
+          </div>
+          <div style={{ marginTop: 16 }}>
+            <button
+              type="button"
+              onClick={() => setComparisonOpen(true)}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 8,
+                border: "1px solid var(--hdud-border)",
+                borderRadius: 14,
+                padding: "11px 15px",
+                background: "var(--hdud-surface)",
+                color: "var(--hdud-text)",
+                fontSize: 13,
+                fontWeight: 900,
+                cursor: "pointer",
+                boxShadow: "0 8px 20px color-mix(in srgb, var(--hdud-shadow-2) 10%, transparent)",
+              }}
+            >
+              <span aria-hidden="true">◫</span>
+              Veja nossos planos
+            </button>
+          </div>
           </div>
         </div>
+
+
 
         {usage?.ok && (
           <div
             style={{
-              border: "1px solid #e5e7eb",
+              border: "1px solid var(--hdud-border)",
               borderRadius: 24,
               padding: 20,
-              background: "#ffffff",
+              background: "var(--hdud-surface)",
               marginBottom: 18,
-              boxShadow: "0 12px 28px rgba(15,23,42,0.06)",
+              boxShadow: "0 18px 48px color-mix(in srgb, var(--hdud-shadow-2) 12%, transparent)",
             }}
           >
             <div
@@ -1481,7 +847,7 @@ export default function PlansPage() {
             >
               <div
                 style={{
-                  border: "1px solid #eef2f7",
+                  border: "1px solid color-mix(in srgb, var(--hdud-border) 84%, transparent)",
                   borderRadius: 20,
                   padding: 18,
                   background: "linear-gradient(180deg, #ffffff 0%, #fafbff 100%)",
@@ -1495,7 +861,7 @@ export default function PlansPage() {
                     flexWrap: "wrap",
                   }}
                 >
-                  <div style={{ fontSize: 12, color: "#6b7280", fontWeight: 800 }}>
+                  <div style={{ fontSize: 12, color: "var(--hdud-muted)", fontWeight: 800 }}>
                     Seu plano atual
                   </div>
 
@@ -1568,63 +934,63 @@ export default function PlansPage() {
                 >
                   <div
                     style={{
-                      border: "1px solid #e5e7eb",
+                      border: "1px solid var(--hdud-border)",
                       borderRadius: 16,
-                      background: "#f8fafc",
+                      background: "var(--hdud-surface-2)",
                       padding: "12px 14px",
                     }}
                   >
-                    <div style={{ fontSize: 11, color: "#667085", fontWeight: 900 }}>
+                    <div style={{ fontSize: 11, color: "var(--hdud-muted)", fontWeight: 900 }}>
                       RESTANTE NO CICLO
                     </div>
-                    <div style={{ marginTop: 6, fontSize: 18, fontWeight: 900, color: "#111827" }}>
+                    <div style={{ marginTop: 6, fontSize: 18, fontWeight: 900, color: "var(--hdud-text)" }}>
                       {formatSeconds(usage.usage?.remaining_seconds || 0)}
                     </div>
-                    <div style={{ marginTop: 4, fontSize: 12, color: "#667085" }}>
+                    <div style={{ marginTop: 4, fontSize: 12, color: "var(--hdud-muted)" }}>
                       considerando consumo + reserva do mês
                     </div>
                   </div>
 
                   <div
                     style={{
-                      border: "1px solid #e5e7eb",
+                      border: "1px solid var(--hdud-border)",
                       borderRadius: 16,
-                      background: "#ffffff",
+                      background: "var(--hdud-surface)",
                       padding: "12px 14px",
                     }}
                   >
-                    <div style={{ fontSize: 11, color: "#667085", fontWeight: 900 }}>
+                    <div style={{ fontSize: 11, color: "var(--hdud-muted)", fontWeight: 900 }}>
                       LIMITE POR ÁUDIO
                     </div>
-                    <div style={{ marginTop: 6, fontSize: 18, fontWeight: 900, color: "#111827" }}>
+                    <div style={{ marginTop: 6, fontSize: 18, fontWeight: 900, color: "var(--hdud-text)" }}>
                       {formatSeconds(usage.plan?.max_audio_seconds || 0)}
                     </div>
-                    <div style={{ marginTop: 4, fontSize: 12, color: "#667085" }}>
+                    <div style={{ marginTop: 4, fontSize: 12, color: "var(--hdud-muted)" }}>
                       teto operacional por gravação
                     </div>
                   </div>
 
                   <div
                     style={{
-                      border: "1px solid #e5e7eb",
+                      border: "1px solid var(--hdud-border)",
                       borderRadius: 16,
-                      background: "#ffffff",
+                      background: "var(--hdud-surface)",
                       padding: "12px 14px",
                     }}
                   >
-                    <div style={{ fontSize: 11, color: "#667085", fontWeight: 900 }}>
+                    <div style={{ fontSize: 11, color: "var(--hdud-muted)", fontWeight: 900 }}>
                       CAPACIDADE MENSAL
                     </div>
-                    <div style={{ marginTop: 6, fontSize: 18, fontWeight: 900, color: "#111827" }}>
+                    <div style={{ marginTop: 6, fontSize: 18, fontWeight: 900, color: "var(--hdud-text)" }}>
                       {formatSeconds(usage.plan?.monthly_seconds || 0)}
                     </div>
-                    <div style={{ marginTop: 4, fontSize: 12, color: "#667085" }}>
+                    <div style={{ marginTop: 4, fontSize: 12, color: "var(--hdud-muted)" }}>
                       espaço total do ciclo
                     </div>
                   </div>
                 </div>
 
-                {subscription?.current_period_end && (
+                {shouldShowCycleDates && (
                   <div
                     style={{
                       marginTop: 14,
@@ -1635,45 +1001,168 @@ export default function PlansPage() {
                   >
                     <div
                       style={{
-                        border: "1px solid #e5e7eb",
+                        border: "1px solid var(--hdud-border)",
                         borderRadius: 16,
-                        background: "#f8fafc",
+                        background: "var(--hdud-surface-2)",
                         padding: "12px 14px",
                       }}
                     >
-                      <div style={{ fontSize: 11, color: "#667085", fontWeight: 900 }}>
+                      <div style={{ fontSize: 11, color: "var(--hdud-muted)", fontWeight: 900 }}>
                         FECHAMENTO DO CICLO
                       </div>
-                      <div style={{ marginTop: 6, fontSize: 14, color: "#111827", fontWeight: 900 }}>
+                      <div style={{ marginTop: 6, fontSize: 14, color: "var(--hdud-text)", fontWeight: 900 }}>
                         {renewalDateText}
-                      </div>
-                      <div style={{ marginTop: 3, fontSize: 12, color: "#667085" }}>
-                        {formatDateTime(subscription.current_period_end)}
                       </div>
                     </div>
 
                     {subscription.current_period_start && (
                       <div
                         style={{
-                          border: "1px solid #e5e7eb",
+                          border: "1px solid var(--hdud-border)",
                           borderRadius: 16,
-                          background: "#ffffff",
+                          background: "var(--hdud-surface)",
                           padding: "12px 14px",
                         }}
                       >
-                        <div style={{ fontSize: 11, color: "#667085", fontWeight: 900 }}>
+                        <div style={{ fontSize: 11, color: "var(--hdud-muted)", fontWeight: 900 }}>
                           INÍCIO DO CICLO
                         </div>
-                        <div style={{ marginTop: 6, fontSize: 14, color: "#111827", fontWeight: 900 }}>
-                          {formatDateOnly(subscription.current_period_start)}
-                        </div>
-                        <div style={{ marginTop: 3, fontSize: 12, color: "#667085" }}>
-                          {formatDateTime(subscription.current_period_start)}
+                        <div style={{ marginTop: 6, fontSize: 14, color: "var(--hdud-text)", fontWeight: 900 }}>
+                          {cycleStartDateText}
                         </div>
                       </div>
                     )}
                   </div>
                 )}
+                <div
+                  style={{
+                    marginTop: 14,
+                    borderTop: "1px solid var(--hdud-border)",
+                    paddingTop: 14,
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      gap: 12,
+                      alignItems: "baseline",
+                      marginBottom: 10,
+                    }}
+                  >
+                    <div style={{ fontSize: 11, color: "var(--hdud-muted)", fontWeight: 950, letterSpacing: 0.18 }}>
+                      FRANQUIAS MENSAIS
+                    </div>
+                    <div style={{ fontSize: 11, color: "var(--hdud-muted)" }}>
+                      renovadas a cada ciclo · não acumulativas
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
+                      gap: 10,
+                    }}
+                  >
+                    {[
+                      {
+                        key: "audio",
+                        label: "Áudio / transcrição",
+                        total: monthlyQuotaSnapshot.audio.total,
+                        consumed: monthlyQuotaSnapshot.audio.consumed + monthlyQuotaSnapshot.audio.reserved,
+                        remaining: monthlyQuotaSnapshot.audio.remaining,
+                        formatter: (value: number) => formatSeconds(value),
+                      },
+                      {
+                        key: "story",
+                        label: "Histórias com IA",
+                        total: monthlyQuotaSnapshot.story.total,
+                        consumed: monthlyQuotaSnapshot.story.consumed + monthlyQuotaSnapshot.story.reserved,
+                        remaining: monthlyQuotaSnapshot.story.remaining,
+                        formatter: (value: number) => String(Math.round(value)),
+                      },
+                      {
+                        key: "chapter",
+                        label: "Capítulos com IA",
+                        total: monthlyQuotaSnapshot.chapter.total,
+                        consumed: monthlyQuotaSnapshot.chapter.consumed + monthlyQuotaSnapshot.chapter.reserved,
+                        remaining: monthlyQuotaSnapshot.chapter.remaining,
+                        formatter: (value: number) => String(Math.round(value)),
+                      },
+                      {
+                        key: "regeneration",
+                        label: "Regenerações",
+                        total: monthlyQuotaSnapshot.regeneration.total,
+                        consumed: monthlyQuotaSnapshot.regeneration.consumed + monthlyQuotaSnapshot.regeneration.reserved,
+                        remaining: monthlyQuotaSnapshot.regeneration.remaining,
+                        formatter: (value: number) => String(Math.round(value)),
+                      },
+                    ].map((item) => {
+                      const pct = item.total > 0 ? Math.max(0, Math.min(100, Math.round((item.consumed / item.total) * 100))) : 0;
+                      return (
+                        <div
+                          key={item.key}
+                          style={{
+                            border: "1px solid var(--hdud-border)",
+                            borderRadius: 14,
+                            background: "var(--hdud-surface)",
+                            padding: "11px 12px",
+                            minWidth: 0,
+                          }}
+                        >
+                          <div
+                            style={{
+                              fontSize: 10.5,
+                              lineHeight: 1.25,
+                              color: "var(--hdud-muted)",
+                              fontWeight: 900,
+                              minHeight: 27,
+                            }}
+                          >
+                            {item.label.toUpperCase()}
+                          </div>
+                          <div style={{ marginTop: 4, display: "flex", alignItems: "baseline", gap: 5, minWidth: 0 }}>
+                            <strong style={{ fontSize: 18, color: "var(--hdud-text)", whiteSpace: "nowrap" }}>
+                              {item.formatter(item.remaining)}
+                            </strong>
+                            <span style={{ fontSize: 10.5, color: "var(--hdud-muted)", whiteSpace: "nowrap" }}>
+                              restante
+                            </span>
+                          </div>
+                          <div style={{ marginTop: 5, fontSize: 10.5, color: "var(--hdud-muted)" }}>
+                            {item.formatter(item.consumed)} usados · {item.formatter(item.total)} / mês
+                          </div>
+                          <div
+                            aria-label={`${pct}% utilizado`}
+                            style={{
+                              marginTop: 8,
+                              height: 5,
+                              borderRadius: 999,
+                              overflow: "hidden",
+                              background: "var(--hdud-surface-2)",
+                            }}
+                          >
+                            <div
+                              style={{
+                                width: `${pct}%`,
+                                height: "100%",
+                                borderRadius: 999,
+                                background:
+                                  pct >= 90
+                                    ? "#b42318"
+                                    : pct >= 75
+                                      ? "#b7791f"
+                                      : "#2f7d4c",
+                                transition: "width .2s ease",
+                              }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
 
               <div
@@ -1709,7 +1198,7 @@ export default function PlansPage() {
                       fontSize: 11,
                       fontWeight: 900,
                       color: recommendationVisual.accent,
-                      background: "#ffffff",
+                      background: "var(--hdud-surface)",
                       border: `1px solid ${recommendationVisual.border}`,
                     }}
                   >
@@ -1722,7 +1211,7 @@ export default function PlansPage() {
                       fontSize: 26,
                       lineHeight: 1.1,
                       fontWeight: 900,
-                      color: "#111827",
+                      color: "var(--hdud-text)",
                       maxWidth: 420,
                     }}
                   >
@@ -1734,7 +1223,7 @@ export default function PlansPage() {
                       marginTop: 10,
                       fontSize: 14,
                       lineHeight: 1.7,
-                      color: "#475467",
+                      color: "var(--hdud-muted)",
                       maxWidth: 460,
                     }}
                   >
@@ -1754,13 +1243,13 @@ export default function PlansPage() {
                         border: "1px solid rgba(255,255,255,0.65)",
                         borderRadius: 14,
                         padding: 12,
-                        background: "#ffffff",
+                        background: "var(--hdud-surface)",
                       }}
                     >
-                      <div style={{ fontSize: 11, color: "#667085", fontWeight: 900 }}>
+                      <div style={{ fontSize: 11, color: "var(--hdud-muted)", fontWeight: 900 }}>
                         SINAL PRINCIPAL
                       </div>
-                      <div style={{ marginTop: 6, fontSize: 14, fontWeight: 900, color: "#111827" }}>
+                      <div style={{ marginTop: 6, fontSize: 14, fontWeight: 900, color: "var(--hdud-text)" }}>
                         {recommendation?.reason || "Sem sinal crítico"}
                       </div>
                     </div>
@@ -1770,13 +1259,13 @@ export default function PlansPage() {
                         border: "1px solid rgba(255,255,255,0.65)",
                         borderRadius: 14,
                         padding: 12,
-                        background: "#ffffff",
+                        background: "var(--hdud-surface)",
                       }}
                     >
-                      <div style={{ fontSize: 11, color: "#667085", fontWeight: 900 }}>
+                      <div style={{ fontSize: 11, color: "var(--hdud-muted)", fontWeight: 900 }}>
                         USO DO CICLO
                       </div>
-                      <div style={{ marginTop: 6, fontSize: 14, fontWeight: 900, color: "#111827" }}>
+                      <div style={{ marginTop: 6, fontSize: 14, fontWeight: 900, color: "var(--hdud-text)" }}>
                         {usagePercent}%
                       </div>
                     </div>
@@ -1820,7 +1309,7 @@ export default function PlansPage() {
                     </button>
 
                     {recommendation?.targetPlanName && recommendation?.targetKind === "upgrade" && (
-                      <div style={{ fontSize: 12, color: "#667085", fontWeight: 700 }}>
+                      <div style={{ fontSize: 12, color: "var(--hdud-muted)", fontWeight: 700 }}>
                         Recomendado agora: <strong>{recommendation.targetPlanName}</strong>
                       </div>
                     )}
@@ -1837,7 +1326,7 @@ export default function PlansPage() {
                   gap: 10,
                   marginBottom: 8,
                   fontSize: 12,
-                  color: "#667085",
+                  color: "var(--hdud-muted)",
                   fontWeight: 800,
                 }}
               >
@@ -1849,7 +1338,7 @@ export default function PlansPage() {
                 style={{
                   height: 12,
                   borderRadius: 999,
-                  background: "#eef2f7",
+                  background: "color-mix(in srgb, var(--hdud-border) 48%, transparent)",
                   overflow: "hidden",
                 }}
               >
@@ -1897,7 +1386,7 @@ export default function PlansPage() {
               borderRadius: 22,
               padding: 18,
               marginBottom: 18,
-              boxShadow: "0 18px 36px rgba(15,23,42,0.08)",
+              boxShadow: "0 22px 58px color-mix(in srgb, var(--hdud-shadow-2) 14%, transparent)",
               overflow: "hidden",
               position: "relative",
             }}
@@ -1957,7 +1446,7 @@ export default function PlansPage() {
                   fontSize: 24,
                   lineHeight: 1.15,
                   fontWeight: 900,
-                  color: "#111827",
+                  color: "var(--hdud-text)",
                   marginBottom: 8,
                   maxWidth: 900,
                 }}
@@ -1965,7 +1454,7 @@ export default function PlansPage() {
                 {pendingHeadline}
               </div>
 
-              <div style={{ fontSize: 14, lineHeight: 1.7, color: "#475467", maxWidth: 920 }}>
+              <div style={{ fontSize: 14, lineHeight: 1.7, color: "var(--hdud-muted)", maxWidth: 920 }}>
                 {pendingSupportingText}
               </div>
 
@@ -1980,7 +1469,7 @@ export default function PlansPage() {
                 <div
                   style={{
                     border: `1px solid ${pendingVisual.pillBorder}`,
-                    background: "#ffffff",
+                    background: "var(--hdud-surface)",
                     borderRadius: 16,
                     padding: 14,
                   }}
@@ -1988,10 +1477,10 @@ export default function PlansPage() {
                   <div style={{ fontSize: 11, color: pendingVisual.accent, fontWeight: 900 }}>
                     DATA EFETIVA
                   </div>
-                  <div style={{ marginTop: 4, fontSize: 15, color: "#111827", fontWeight: 900 }}>
+                  <div style={{ marginTop: 4, fontSize: 15, color: "var(--hdud-text)", fontWeight: 900 }}>
                     {effectiveDateText}
                   </div>
-                  <div style={{ marginTop: 2, fontSize: 12, color: "#667085" }}>
+                  <div style={{ marginTop: 2, fontSize: 12, color: "var(--hdud-muted)" }}>
                     {formatDateTime(pendingSubscriptionChange?.effective_at)}
                   </div>
                 </div>
@@ -1999,7 +1488,7 @@ export default function PlansPage() {
                 <div
                   style={{
                     border: `1px solid ${pendingVisual.pillBorder}`,
-                    background: "#ffffff",
+                    background: "var(--hdud-surface)",
                     borderRadius: 16,
                     padding: 14,
                   }}
@@ -2007,20 +1496,15 @@ export default function PlansPage() {
                   <div style={{ fontSize: 11, color: pendingVisual.accent, fontWeight: 900 }}>
                     FECHAMENTO DO CICLO ATUAL
                   </div>
-                  <div style={{ marginTop: 4, fontSize: 15, color: "#111827", fontWeight: 900 }}>
+                  <div style={{ marginTop: 4, fontSize: 15, color: "var(--hdud-text)", fontWeight: 900 }}>
                     {renewalDateText}
-                  </div>
-                  <div style={{ marginTop: 2, fontSize: 12, color: "#667085" }}>
-                    {subscription?.current_period_end
-                      ? formatDateTime(subscription.current_period_end)
-                      : "data indisponível"}
                   </div>
                 </div>
 
                 <div
                   style={{
                     border: `1px solid ${pendingVisual.pillBorder}`,
-                    background: "#ffffff",
+                    background: "var(--hdud-surface)",
                     borderRadius: 16,
                     padding: 14,
                   }}
@@ -2028,12 +1512,12 @@ export default function PlansPage() {
                   <div style={{ fontSize: 11, color: pendingVisual.accent, fontWeight: 900 }}>
                     IMPACTO
                   </div>
-                  <div style={{ marginTop: 4, fontSize: 15, color: "#111827", fontWeight: 900 }}>
+                  <div style={{ marginTop: 4, fontSize: 15, color: "var(--hdud-text)", fontWeight: 900 }}>
                     {pendingType === "CANCEL_AT_PERIOD_END"
                       ? "Seu acesso será interrompido ao final do ciclo"
                       : `Mudança para ${pendingSubscriptionChange?.next_plan_name || pendingSubscriptionChange?.next_plan_code || "novo plano"}`}
                   </div>
-                  <div style={{ marginTop: 2, fontSize: 12, color: "#667085" }}>
+                  <div style={{ marginTop: 2, fontSize: 12, color: "var(--hdud-muted)" }}>
                     {pendingType === "CANCEL_AT_PERIOD_END"
                       ? "Após essa data, novos conteúdos não poderão ser criados."
                       : "Você ainda pode reverter esta decisão antes da efetivação."}
@@ -2105,7 +1589,7 @@ export default function PlansPage() {
                       : "Cancelar mudança agendada"}
                 </button>
 
-                <div style={{ fontSize: 12, color: "#667085", fontWeight: 700 }}>
+                <div style={{ fontSize: 12, color: "var(--hdud-muted)", fontWeight: 700 }}>
                   ID da mudança:{" "}
                   <strong>{pendingSubscriptionChange?.change_id ?? "indisponível"}</strong>
                 </div>
@@ -2149,7 +1633,7 @@ export default function PlansPage() {
         )}
 
         {loading ? (
-          <div style={{ color: "#6b7280" }}>Carregando planos...</div>
+          <div style={{ color: "var(--hdud-muted)" }}>Carregando planos...</div>
         ) : (
           <div
             style={{
@@ -2230,7 +1714,7 @@ export default function PlansPage() {
                           : "1px solid #e5e7eb",
                     borderRadius: 22,
                     padding: 18,
-                    background: "#ffffff",
+                    background: "var(--hdud-surface)",
                     boxShadow: isRecommended
                       ? "0 18px 36px rgba(29,78,216,0.14)"
                       : isPendingTarget || isPendingCancelCard
@@ -2261,7 +1745,7 @@ export default function PlansPage() {
                   <div style={{ position: "relative", zIndex: 1, display: "grid", gap: 12 }}>
                     <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
                       <div>
-                        <div style={{ fontSize: 12, color: "#6b7280", fontWeight: 700 }}>
+                        <div style={{ fontSize: 12, color: "var(--hdud-muted)", fontWeight: 700 }}>
                           {plan.marketing_label || "Plano"}
                         </div>
                         <div style={{ fontSize: 22, fontWeight: 900 }}>{plan.name}</div>
@@ -2297,9 +1781,9 @@ export default function PlansPage() {
                       )}
                     </div>
 
-                    <div style={{ fontSize: 28, fontWeight: 900, color: "#111827" }}>
+                    <div style={{ fontSize: 28, fontWeight: 900, color: "var(--hdud-text)" }}>
                       {formatMoney(plan.price_cents, plan.currency_code)}
-                      <span style={{ fontSize: 13, fontWeight: 700, color: "#6b7280" }}>
+                      <span style={{ fontSize: 13, fontWeight: 700, color: "var(--hdud-muted)" }}>
                         {" "}
                         /mês
                       </span>
@@ -2332,7 +1816,7 @@ export default function PlansPage() {
                         style={{
                           borderRadius: 14,
                           padding: "12px 13px",
-                          background: "#f8fafc",
+                          background: "var(--hdud-surface-2)",
                           border: "1px solid #cbd5e1",
                           fontSize: 12,
                           lineHeight: 1.55,
@@ -2348,7 +1832,7 @@ export default function PlansPage() {
                           Plano atual
                         </div>
 
-                        <div style={{ color: "#475467" }}>
+                        <div style={{ color: "var(--hdud-muted)" }}>
                           Você já está no melhor plano para o seu ritmo atual nesta jornada.
                         </div>
                       </div>
@@ -2403,7 +1887,7 @@ export default function PlansPage() {
                               : momentCopy.eyebrow}
                         </div>
 
-                        <div style={{ color: "#475467" }}>
+                        <div style={{ color: "var(--hdud-muted)" }}>
                           {pendingMiniCopy ? pendingMiniCopy : momentCopy.body}
                         </div>
                       </div>
@@ -2451,7 +1935,7 @@ export default function PlansPage() {
                     </button>
 
                     {!isCurrent && (
-                      <div style={{ fontSize: 11, color: "#667085", fontWeight: 700 }}>
+                      <div style={{ fontSize: 11, color: "var(--hdud-muted)", fontWeight: 700 }}>
                         {pendingType === "CANCEL_AT_PERIOD_END" && cardRole === "secondary"
                           ? "Alternativa secundária diante da reativação principal."
                           : kind === "upgrade"
@@ -2468,6 +1952,6 @@ export default function PlansPage() {
           </div>
         )}
       </div>
-    </div>
+    </IdentityPage>
   );
 }

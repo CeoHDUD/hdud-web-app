@@ -1,0 +1,26 @@
+/* C:\HDUD_DATA\hdud-web-app\src\theme\index.css */
+
+/*
+ * HDUD Design System V4 — Unificação Definitiva das Atmosferas
+ * Ordem intencional:
+ * 1. tokens/foundation
+ * 2. atmosferas
+ * 3. compatibilidade legada
+ * 4. reset/base
+ * 5. kit global de componentes/utilitários
+ */
+
+@import "./tokens.css";
+@import "./auth.css";
+
+@import "./palettes/origem.css";
+@import "./palettes/jardim-vivo.css";
+@import "./palettes/editorial.css";
+@import "./palettes/aurora.css";
+@import "./palettes/terra.css";
+@import "./palettes/noturno.css";
+
+@import "./compatibility.css";
+@import "./reset.css";
+@import "./components.css";
+@import "../components/identity/identity.css";

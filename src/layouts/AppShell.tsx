@@ -1,7 +1,7 @@
 /* C:\HDUD_DATA\hdud-web-app\src\layouts\AppShell.tsx */
 
 import { Outlet, NavLink, useLocation, useNavigate } from "react-router-dom";
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useUsage, buildUsageSnapshot } from "../hooks/useUsage";
 import { useAuth } from "../context/AuthContext";
 
@@ -93,10 +93,9 @@ function safeJsonParse(v: string | null) {
 }
 
 function getApiBase() {
-  return ((import.meta as any).env?.VITE_API_BASE_URL || "http://127.0.0.1:4000").replace(
-    "localhost",
-    "127.0.0.1"
-  );
+  return (
+    (import.meta as any).env?.VITE_API_BASE_URL || "http://127.0.0.1:4000"
+  ).replace("localhost", "127.0.0.1");
 }
 
 function safeInitials(name?: string | null) {
@@ -116,7 +115,8 @@ function toAbsUrl(s: string | null) {
     if (!value) return null;
 
     const lower = value.toLowerCase();
-    if (lower === "null" || lower === "undefined" || lower === "false") return null;
+    if (lower === "null" || lower === "undefined" || lower === "false")
+      return null;
 
     if (/^https?:\/\//i.test(value)) {
       return value
@@ -125,7 +125,8 @@ function toAbsUrl(s: string | null) {
     }
 
     if (value.startsWith("/")) {
-      const API_BASE_URL = (import.meta as any).env?.VITE_API_BASE_URL || "http://127.0.0.1:4000";
+      const API_BASE_URL =
+        (import.meta as any).env?.VITE_API_BASE_URL || "http://127.0.0.1:4000";
       return `${API_BASE_URL.replace("localhost", "127.0.0.1")}${value}`;
     }
 
@@ -232,7 +233,9 @@ function hasUsefulProfile(profile: any): boolean {
   return !!avatar || (!!name && name !== "Autor HDUD");
 }
 
-async function fetchProfileWithFallback(token: string): Promise<Record<string, any> | null> {
+async function fetchProfileWithFallback(
+  token: string,
+): Promise<Record<string, any> | null> {
   const endpoints = ["/api/me/profile", "/me/profile", "/profile"];
 
   for (const endpoint of endpoints) {
@@ -257,15 +260,6 @@ async function fetchProfileWithFallback(token: string): Promise<Record<string, a
   return null;
 }
 
-function formatSeconds(sec: number) {
-  if (!sec || sec <= 0) return "0s";
-  const m = Math.floor(sec / 60);
-  const s = sec % 60;
-  if (m === 0) return `${s}s`;
-  if (s === 0) return `${m} min`;
-  return `${m}m ${s}s`;
-}
-
 function safeDateMs(value?: string | null) {
   if (!value) return null;
 
@@ -288,7 +282,9 @@ function isSameLocalDay(aMs: number, bMs: number) {
   );
 }
 
-function normalizeDashboardFeedItems(payload: FeedResponse | null | undefined): DashboardPulseItem[] {
+function normalizeDashboardFeedItems(
+  payload: FeedResponse | null | undefined,
+): DashboardPulseItem[] {
   if (Array.isArray(payload?.items)) return payload.items;
   if (Array.isArray(payload?.legacy?.items)) return payload.legacy.items;
   return [];
@@ -305,11 +301,18 @@ function isStrictlyPublished(item: DashboardPulseItem): boolean {
 }
 
 function normalizeRelationshipValue(value: unknown): string {
-  return String(value ?? "").trim().toLowerCase();
+  return String(value ?? "")
+    .trim()
+    .toLowerCase();
 }
 
-function isSelfFeedItem(item: DashboardPulseItem, meAuthorId?: number | null): boolean {
-  const relationship = normalizeRelationshipValue(item?.meta?.relationship_type);
+function isSelfFeedItem(
+  item: DashboardPulseItem,
+  meAuthorId?: number | null,
+): boolean {
+  const relationship = normalizeRelationshipValue(
+    item?.meta?.relationship_type,
+  );
   if (relationship === "self" || relationship === "owner") return true;
 
   const feedAuthorId = Number(item?.authorId ?? item?.meta?.author_id ?? NaN);
@@ -330,7 +333,8 @@ function nowKey(): string {
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   const h = d.getHours();
-  const band = h < 6 ? "madrugada" : h < 12 ? "manhã" : h < 18 ? "tarde" : "noite";
+  const band =
+    h < 6 ? "madrugada" : h < 12 ? "manhã" : h < 18 ? "tarde" : "noite";
   return `${y}-${m}-${day}-${band}`;
 }
 
@@ -358,7 +362,8 @@ function MiniProfileAvatar({
         width: 64,
         height: 64,
         borderRadius: 18,
-        border: "1px solid color-mix(in srgb, var(--hdud-border) 72%, transparent)",
+        border:
+          "1px solid color-mix(in srgb, var(--hdud-border) 72%, transparent)",
         background:
           "radial-gradient(circle at 35% 20%, color-mix(in srgb, var(--hdud-accent-bg) 70%, transparent), transparent 68%), var(--hdud-surface-2)",
         overflow: "hidden",
@@ -417,9 +422,14 @@ type IconName =
   | "home"
   | "feed"
   | "chapters"
+  | "books"
   | "memories"
+  | "stories"
+  | "cognitive"
   | "timeline"
   | "network"
+  | "messages"
+  | "notifications"
   | "plans"
   | "profile"
   | "settings";
@@ -454,7 +464,29 @@ function Icon({ name }: { name: IconName }) {
     case "feed":
       return (
         <svg {...common}>
-          <path d="M5 6h14M5 12h14M5 18h10" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+          <path
+            d="M5 6h14M5 12h14M5 18h10"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+          />
+        </svg>
+      );
+    case "stories":
+      return (
+        <svg {...common}>
+          <path
+            d="M12 21c4.4-2.9 6.7-6.1 6.7-9.5A6.7 6.7 0 0 0 12 4.8a6.7 6.7 0 0 0-6.7 6.7C5.3 14.9 7.6 18.1 12 21Z"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M12 15.1c1.9-1.3 2.9-2.7 2.9-4.1A2.9 2.9 0 0 0 12 8.1 2.9 2.9 0 0 0 9.1 11c0 1.4 1 2.8 2.9 4.1Z"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+          />
         </svg>
       );
     case "chapters":
@@ -466,7 +498,35 @@ function Icon({ name }: { name: IconName }) {
             strokeWidth="2.2"
             strokeLinejoin="round"
           />
-          <path d="M8 8h8M8 12h8M8 16h6" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+          <path
+            d="M8 8h8M8 12h8M8 16h6"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+          />
+        </svg>
+      );
+    case "books":
+      return (
+        <svg {...common}>
+          <path
+            d="M5.5 4.5h9.2a2.1 2.1 0 0 1 2.1 2.1v13H7.6a2.1 2.1 0 0 0-2.1 2.1V4.5Z"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M9.2 4.5h7.2a2.1 2.1 0 0 1 2.1 2.1v13"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M8.5 9h6.2M8.5 13h6.2M8.5 17h4.4"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+          />
         </svg>
       );
     case "memories":
@@ -478,22 +538,50 @@ function Icon({ name }: { name: IconName }) {
             strokeWidth="2.2"
             strokeLinejoin="round"
           />
-          <path d="M14 3v5h5" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" />
-          <path d="M8 13h8M8 17h6" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+          <path
+            d="M14 3v5h5"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M8 13h8M8 17h6"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+          />
         </svg>
       );
     case "timeline":
       return (
         <svg {...common}>
-          <path d="M6 6h6M6 12h10M6 18h14" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-          <path d="M4 6h.01M4 12h.01M4 18h.01" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
+          <path
+            d="M6 6h6M6 12h10M6 18h14"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+          />
+          <path
+            d="M4 6h.01M4 12h.01M4 18h.01"
+            stroke="currentColor"
+            strokeWidth="4"
+            strokeLinecap="round"
+          />
         </svg>
       );
     case "network":
       return (
         <svg {...common}>
-          <path d="M8 10.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" stroke="currentColor" strokeWidth="2.2" />
-          <path d="M17 8.8a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6Z" stroke="currentColor" strokeWidth="2.2" />
+          <path
+            d="M8 10.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z"
+            stroke="currentColor"
+            strokeWidth="2.2"
+          />
+          <path
+            d="M17 8.8a2.8 2.8 0 1 0 0-5.6 2.8 2.8 0 0 0 0 5.6Z"
+            stroke="currentColor"
+            strokeWidth="2.2"
+          />
           <path
             d="M6 20.8v-.7A4.1 4.1 0 0 1 10.1 16h3.1a4.1 4.1 0 0 1 4.1 4.1v.7"
             stroke="currentColor"
@@ -501,33 +589,114 @@ function Icon({ name }: { name: IconName }) {
             strokeLinecap="round"
             strokeLinejoin="round"
           />
-          <path d="M17.8 20.8v-.5a3.4 3.4 0 0 0-2.1-3.2" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+          <path
+            d="M17.8 20.8v-.5a3.4 3.4 0 0 0-2.1-3.2"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+          />
+        </svg>
+      );
+    case "messages":
+      return (
+        <svg {...common}>
+          <path d="M4 5.8A2.8 2.8 0 0 1 6.8 3h10.4A2.8 2.8 0 0 1 20 5.8v7.4a2.8 2.8 0 0 1-2.8 2.8H10l-4.8 4v-4.3A2.8 2.8 0 0 1 4 13.2V5.8Z" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round"/>
+          <path d="M8 8h8M8 12h5" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"/>
+        </svg>
+      );
+    case "notifications":
+      return (
+        <svg {...common}>
+          <path d="M6.5 16.8h11l-1.2-1.6V10a4.3 4.3 0 0 0-8.6 0v5.2l-1.2 1.6Z" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round"/>
+          <path d="M10 19.4a2.2 2.2 0 0 0 4 0" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"/>
         </svg>
       );
     case "plans":
       return (
         <svg {...common}>
-          <rect x="3.5" y="6" width="17" height="12" rx="2.4" stroke="currentColor" strokeWidth="2.2" />
-          <path d="M3.5 10.2h17" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-          <path d="M7.5 14.8h3.2" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+          <rect
+            x="3.5"
+            y="6"
+            width="17"
+            height="12"
+            rx="2.4"
+            stroke="currentColor"
+            strokeWidth="2.2"
+          />
+          <path
+            d="M3.5 10.2h17"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+          />
+          <path
+            d="M7.5 14.8h3.2"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+          />
         </svg>
       );
     case "profile":
       return (
         <svg {...common}>
-          <path d="M20 21a8 8 0 0 0-16 0" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-          <path d="M12 13a4.2 4.2 0 1 0 0-8.4A4.2 4.2 0 0 0 12 13Z" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" />
+          <path
+            d="M20 21a8 8 0 0 0-16 0"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+          />
+          <path
+            d="M12 13a4.2 4.2 0 1 0 0-8.4A4.2 4.2 0 0 0 12 13Z"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+          />
         </svg>
       );
     case "settings":
       return (
         <svg {...common}>
-          <path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" stroke="currentColor" strokeWidth="2.2" />
+          <path
+            d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z"
+            stroke="currentColor"
+            strokeWidth="2.2"
+          />
           <path
             d="M19.4 15a8.6 8.6 0 0 0 .06-1 8.6 8.6 0 0 0-.06-1l2.06-1.6-2-3.46-2.5 1a8.7 8.7 0 0 0-1.72-1l-.38-2.68H9.1l-.38 2.68a8.7 8.7 0 0 0-1.72 1l-2.5-1-2 3.46L4.6 13a8.6 8.6 0 0 0-.06 1 8.6 8.6 0 0 0 .06 1l-2.06 1.6 2 3.46 2.5-1a8.7 8.7 0 0 0 1.72 1l.38 2.68h5.8l.38-2.68a8.7 8.7 0 0 0 1.72-1l2.5 1 2-3.46L19.4 15Z"
             stroke="currentColor"
             strokeWidth="2.2"
             strokeLinejoin="round"
+          />
+        </svg>
+      );
+    case "cognitive":
+      return (
+        <svg {...common}>
+          <path
+            d="M12 3.2c-4.5 0-8.1 3.35-8.1 7.85 0 2.5 1.12 4.72 2.88 6.17l-.58 3.12 3.14-.86c.84.28 1.74.43 2.66.43 4.5 0 8.1-3.52 8.1-8.02S16.5 3.2 12 3.2Z"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M8.15 11.15c1.18-1.25 2.47-1.25 3.85 0 1.38 1.25 2.67 1.25 3.85 0"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M8.4 14.65c1.02.82 2.2 1.23 3.6 1.23s2.58-.41 3.6-1.23"
+            stroke="currentColor"
+            strokeWidth="2.2"
+            strokeLinecap="round"
+          />
+          <path
+            d="M9.05 8.15h.01M12 7.45h.01M14.95 8.15h.01"
+            stroke="currentColor"
+            strokeWidth="3"
+            strokeLinecap="round"
           />
         </svg>
       );
@@ -540,16 +709,152 @@ export default function AppShell({ onLogout }: Props) {
   const { token, profile, setProfile } = useAuth();
   const loc = useLocation();
   const nav = useNavigate();
-  const { data: usageData, isValidating: isUsageValidating } = useUsage();
+  const { data: usageData } = useUsage();
 
   const [dirty, setDirty] = useState<DirtyState>({ dirty: false });
-  const [subscription, setSubscription] = useState<SubscriptionResponse["subscription"] | null>(null);
+  const [subscription, setSubscription] = useState<
+    SubscriptionResponse["subscription"] | null
+  >(null);
   const [dashboardPulse, setDashboardPulse] = useState<DashboardPulse>({
     signals24h: 0,
     memories2h: 0,
     chaptersToday: 0,
   });
   const [pulseRefreshing, setPulseRefreshing] = useState(false);
+  const [socialUnread, setSocialUnread] = useState({ messages: 0, notifications: 0 });
+
+  const previousPathRef = useRef(loc.pathname);
+
+  useEffect(() => {
+    if (!token) {
+      previousPathRef.current = loc.pathname;
+      return;
+    }
+
+    const previousPath = previousPathRef.current;
+    const currentPath = loc.pathname;
+    previousPathRef.current = currentPath;
+
+    const leftNotifications =
+      previousPath.startsWith("/notifications") &&
+      !currentPath.startsWith("/notifications");
+
+    const leftMessages =
+      previousPath.startsWith("/messages") &&
+      !currentPath.startsWith("/messages");
+
+    if (!leftNotifications && !leftMessages) return;
+
+    let cancelled = false;
+
+    async function settleReadState() {
+      const base = getApiBase();
+      const headers = {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      };
+
+      // Feedback imediato: o badge não deve permanecer visível enquanto o backend confirma.
+      setSocialUnread((current) => ({
+        messages: leftMessages ? 0 : current.messages,
+        notifications: leftNotifications
+          ? 0
+          : leftMessages
+            ? Math.max(0, current.notifications)
+            : current.notifications,
+      }));
+
+      try {
+        const requests: Promise<Response>[] = [];
+
+        if (leftNotifications) {
+          requests.push(
+            fetch(`${base}/api/notifications/read-all`, {
+              method: "POST",
+              headers,
+              cache: "no-store",
+              body: "{}",
+            }),
+          );
+        }
+
+        if (leftMessages) {
+          requests.push(
+            fetch(`${base}/api/messages/read-all`, {
+              method: "POST",
+              headers,
+              cache: "no-store",
+              body: "{}",
+            }),
+          );
+        }
+
+        await Promise.all(requests);
+
+        if (cancelled) return;
+
+        // Confirma visualmente a leitura após a persistência.
+        setSocialUnread((current) => ({
+          messages: leftMessages ? 0 : current.messages,
+          notifications: leftNotifications
+            ? 0
+            : leftMessages
+              ? 0
+              : current.notifications,
+        }));
+
+        window.dispatchEvent(new CustomEvent("hdud:social-unread-changed"));
+      } catch {
+        // O polling continua sendo a fonte de reconciliação em caso de falha transitória.
+      }
+    }
+
+    void settleReadState();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [loc.pathname, token]);
+
+
+  useEffect(() => {
+    if (!token) {
+      setSocialUnread({ messages: 0, notifications: 0 });
+      return;
+    }
+
+    let alive = true;
+    async function loadSocialUnread() {
+      try {
+        const base = getApiBase();
+        const headers = { Authorization: `Bearer ${token}` };
+        const [m, n] = await Promise.all([
+          fetch(`${base}/api/messages/unread-count`, { headers, cache: "no-store" }),
+          fetch(`${base}/api/notifications/unread-count`, { headers, cache: "no-store" }),
+        ]);
+        const mj = m.ok ? await m.json() : {};
+        const nj = n.ok ? await n.json() : {};
+        if (alive) setSocialUnread({ messages: Number(mj?.unread_count || 0), notifications: Number(nj?.unread_count || 0) });
+      } catch {
+        if (alive) setSocialUnread((current) => current);
+      }
+    }
+
+    void loadSocialUnread();
+
+    function handleSocialUnreadChanged() {
+      void loadSocialUnread();
+    }
+
+    window.addEventListener("hdud:social-unread-changed", handleSocialUnreadChanged);
+    const timer = window.setInterval(loadSocialUnread, 10000);
+
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+      window.removeEventListener("hdud:social-unread-changed", handleSocialUnreadChanged);
+    };
+  }, [token, loc.pathname]);
 
   const [miniProfile, setMiniProfile] = useState<MiniProfileState>({
     initials: "AN",
@@ -563,9 +868,13 @@ export default function AppShell({ onLogout }: Props) {
     const raw = normalizeProfilePayload(profile);
 
     if (raw) {
-      const name = String(raw?.name ?? raw?.display_name ?? raw?.name_public ?? "Autor HDUD");
+      const name = String(
+        raw?.name ?? raw?.display_name ?? raw?.name_public ?? "Autor HDUD",
+      );
       const bio = String(raw?.bio ?? raw?.subtitle ?? raw?.description ?? "");
-      const headline = String(raw?.headline ?? raw?.role ?? raw?.location ?? "");
+      const headline = String(
+        raw?.headline ?? raw?.role ?? raw?.location ?? "",
+      );
       const avatar_url = toAbsUrl(raw?.avatar_url ?? null);
 
       setMiniProfile({
@@ -656,7 +965,9 @@ export default function AppShell({ onLogout }: Props) {
 
       let subscriptionUnavailable = false;
       try {
-        subscriptionUnavailable = sessionStorage.getItem("HDUD_SUBSCRIPTION_ENDPOINT_UNAVAILABLE") === "1";
+        subscriptionUnavailable =
+          sessionStorage.getItem("HDUD_SUBSCRIPTION_ENDPOINT_UNAVAILABLE") ===
+          "1";
       } catch {}
 
       if (subscriptionUnavailable) {
@@ -675,13 +986,18 @@ export default function AppShell({ onLogout }: Props) {
 
         if (res.status === 404) {
           try {
-            sessionStorage.setItem("HDUD_SUBSCRIPTION_ENDPOINT_UNAVAILABLE", "1");
+            sessionStorage.setItem(
+              "HDUD_SUBSCRIPTION_ENDPOINT_UNAVAILABLE",
+              "1",
+            );
           } catch {}
           setSubscription(null);
           return;
         }
 
-        const json = (await res.json().catch(() => null)) as SubscriptionResponse | null;
+        const json = (await res
+          .json()
+          .catch(() => null)) as SubscriptionResponse | null;
 
         if (!active) return;
 
@@ -719,7 +1035,9 @@ export default function AppShell({ onLogout }: Props) {
       setPulseRefreshing(true);
 
       try {
-        const myAuthorId = Number(profile?.author_id ?? profile?.authorId ?? NaN);
+        const myAuthorId = Number(
+          profile?.author_id ?? profile?.authorId ?? NaN,
+        );
 
         const res = await fetch(`${getApiBase()}/feed?limit=24`, {
           method: "GET",
@@ -734,9 +1052,14 @@ export default function AppShell({ onLogout }: Props) {
           return;
         }
 
-        const json = (await res.json().catch(() => null)) as FeedResponse | null;
-        const items = normalizeDashboardFeedItems(json).filter(isStrictlyPublished);
-        const socialOnly = items.filter((item) => !isSelfFeedItem(item, myAuthorId));
+        const json = (await res
+          .json()
+          .catch(() => null)) as FeedResponse | null;
+        const items =
+          normalizeDashboardFeedItems(json).filter(isStrictlyPublished);
+        const socialOnly = items.filter(
+          (item) => !isSelfFeedItem(item, myAuthorId),
+        );
 
         const now = Date.now();
         const twoH = 2 * 60 * 60 * 1000;
@@ -747,8 +1070,12 @@ export default function AppShell({ onLogout }: Props) {
           return { it, ms };
         });
 
-        const last24h = withMs.filter((x) => x.ms != null && now - (x.ms as number) <= day24);
-        const last2h = withMs.filter((x) => x.ms != null && now - (x.ms as number) <= twoH);
+        const last24h = withMs.filter(
+          (x) => x.ms != null && now - (x.ms as number) <= day24,
+        );
+        const last2h = withMs.filter(
+          (x) => x.ms != null && now - (x.ms as number) <= twoH,
+        );
         const todayChapters = withMs.filter((x) => {
           if (x.it.type !== "chapter") return false;
           if (x.ms == null) return false;
@@ -778,7 +1105,9 @@ export default function AppShell({ onLogout }: Props) {
   function confirmIfDirty(nextPath?: string) {
     if (!dirty.dirty) return true;
 
-    const msg = dirty.message || "Você tem alterações não salvas. Se sair agora, pode perder o que digitou.";
+    const msg =
+      dirty.message ||
+      "Você tem alterações não salvas. Se sair agora, pode perder o que digitou.";
     const extra = nextPath ? `\n\nIr para: ${nextPath}` : "";
     return window.confirm(`${msg}${extra}\n\nContinuar mesmo assim?`);
   }
@@ -798,105 +1127,66 @@ export default function AppShell({ onLogout }: Props) {
     return buildUsageSnapshot(usageData);
   }, [usageData]);
 
-  const usedPct = Math.max(0, Math.min(100, Math.round(Number(usageSnapshot?.usedPct || 0))));
-  const remainingPct = Math.max(0, Math.min(100, Math.round(Number(usageSnapshot?.remainingPct || 0))));
-
-  const usageLevel = usageSnapshot?.level || "normal";
-  const isNearLimit = !!usageSnapshot?.isNearLimit;
-  const isExhausted = !!usageSnapshot?.isExhausted;
-  const consumedSeconds = Number(usageSnapshot?.consumedSeconds || 0);
-  const reservedSeconds = Number(usageSnapshot?.reservedSeconds || 0);
-  const remainingSeconds = Number(usageSnapshot?.remainingSeconds || 0);
-
+  const usedPct = Math.max(
+    0,
+    Math.min(100, Math.round(Number(usageSnapshot?.usedPct || 0))),
+  );
   const subscriptionStatus = String(subscription?.status || "").toUpperCase();
-  const pendingType = String(subscription?.pending_change?.type || "").toUpperCase();
-  const hasPendingCancellation = subscriptionStatus === "PENDING_CANCELLATION" || pendingType === "CANCEL_AT_PERIOD_END";
-  const hasPendingDowngrade = subscriptionStatus === "PENDING_DOWNGRADE" || pendingType === "DOWNGRADE_NEXT_CYCLE";
+  const pendingType = String(
+    subscription?.pending_change?.type || "",
+  ).toUpperCase();
+  const hasPendingCancellation =
+    subscriptionStatus === "PENDING_CANCELLATION" ||
+    pendingType === "CANCEL_AT_PERIOD_END";
+  const hasPendingDowngrade =
+    subscriptionStatus === "PENDING_DOWNGRADE" ||
+    pendingType === "DOWNGRADE_NEXT_CYCLE";
 
   const currentPlanLabel = String(
     subscription?.current_plan_name ||
       usageData?.plan?.name ||
       subscription?.current_plan_code ||
       usageData?.plan?.code ||
-      "Plano"
+      "Plano",
   );
 
-  const resolvedVisualLevel = useMemo(() => {
-    if (hasPendingCancellation) return "recovery";
-    if (hasPendingDowngrade) return "attention";
-    return usageLevel;
-  }, [hasPendingCancellation, hasPendingDowngrade, usageLevel]);
-
-  const usageAccent = useMemo(() => {
-    if (resolvedVisualLevel === "recovery") return "#b42318";
-    if (resolvedVisualLevel === "attention") return "#9a3412";
-    if (resolvedVisualLevel === "critical") return "#b42318";
-    if (resolvedVisualLevel === "warning") return "#b54708";
-    return "#166534";
-  }, [resolvedVisualLevel]);
-
-  const usageBarColor = useMemo(() => {
-    if (resolvedVisualLevel === "recovery") return "#ef4444";
-    if (resolvedVisualLevel === "attention") return "#f97316";
-    if (resolvedVisualLevel === "critical") return "#ef4444";
-    if (resolvedVisualLevel === "warning") return "#f59e0b";
-    return "#22c55e";
-  }, [resolvedVisualLevel]);
-
-  const usageSoftBorder = useMemo(() => {
-    if (resolvedVisualLevel === "recovery") return "#fecdd3";
-    if (resolvedVisualLevel === "attention") return "#fed7aa";
-    if (resolvedVisualLevel === "critical") return "#fecaca";
-    if (resolvedVisualLevel === "warning") return "#fde68a";
-    return "#bbf7d0";
-  }, [resolvedVisualLevel]);
-
-  const usageIndicatorBackground = useMemo(() => {
-    if (resolvedVisualLevel === "recovery") return "rgba(239,68,68,0.10)";
-    if (resolvedVisualLevel === "attention") return "rgba(249,115,22,0.10)";
-    if (resolvedVisualLevel === "critical") return "rgba(239,68,68,0.10)";
-    if (resolvedVisualLevel === "warning") return "rgba(245,158,11,0.12)";
-    return "rgba(34,197,94,0.10)";
-  }, [resolvedVisualLevel]);
-
-  const usageStatusPill = useMemo(() => {
-    if (hasPendingCancellation) {
-      return { label: "Cancelamento agendado", bg: "#fff1f2", border: "#fecdd3", text: "#b42318" };
-    }
-
-    if (hasPendingDowngrade) {
-      return { label: "Downgrade agendado", bg: "#fff7ed", border: "#fed7aa", text: "#9a3412" };
-    }
-
-    if (isExhausted) {
-      return { label: "Uso interrompido", bg: "#fef2f2", border: "#fecaca", text: "#b42318" };
-    }
-
-    if (isNearLimit) {
-      return { label: "Próximo do limite", bg: "#fffbeb", border: "#fde68a", text: "#b54708" };
-    }
-
-    return { label: "Uso sob controle", bg: "#f0fdf4", border: "#bbf7d0", text: "#166534" };
-  }, [hasPendingCancellation, hasPendingDowngrade, isExhausted, isNearLimit]);
+  // Sidebar: Plano & Uso fica neutro por padrão e só entra em alerta
+  // vermelho quando o consumo ultrapassa 90%.
+  const isPlanUsageAlert = usedPct > 90;
+  const usageAlertAccent = "#b42318";
+  const usageAlertDot = "#ef4444";
+  const usageAlertBorder = "#fecaca";
+  const usageAlertBackground = "rgba(239,68,68,0.10)";
 
   const planNavTitle = useMemo(() => {
-    if (hasPendingCancellation) return `Plano & Uso · ${currentPlanLabel} · risco de saída · ${usedPct}% utilizado`;
-    if (hasPendingDowngrade) return `Plano & Uso · ${currentPlanLabel} · mudança agendada · ${usedPct}% utilizado`;
+    if (hasPendingCancellation)
+      return `Plano & Uso · ${currentPlanLabel} · risco de saída · ${usedPct}% utilizado`;
+    if (hasPendingDowngrade)
+      return `Plano & Uso · ${currentPlanLabel} · mudança agendada · ${usedPct}% utilizado`;
     return `Plano & Uso · ${currentPlanLabel} · ${usedPct}% utilizado`;
   }, [hasPendingCancellation, hasPendingDowngrade, currentPlanLabel, usedPct]);
 
   const navItems = useMemo(
     () => [
-      { to: "/dashboard", label: "Início", icon: "home" as const },
+      { to: "/dashboard", label: "Dashboard", icon: "home" as const },
       { to: "/feed", label: "Feed", icon: "feed" as const },
-      { to: "/chapters", label: "Capítulos", icon: "chapters" as const },
       { to: "/memories", label: "Memórias", icon: "memories" as const },
-      { to: "/timeline", label: "Timeline", icon: "timeline" as const },
-      { to: "/network", label: "Minha Rede", icon: "network" as const },
+      { to: "/stories", label: "Histórias", icon: "stories" as const },
+      { to: "/chapters", label: "Capítulos", icon: "chapters" as const },
+      { to: "/books", label: "Livro", icon: "books" as const },
+      { to: "/network", label: "Rede", icon: "network" as const },
+      { to: "/messages", label: "Mensagens", icon: "messages" as const },
+      { to: "/notifications", label: "Notificações", icon: "notifications" as const },
+    ],
+    [],
+  );
+
+  const accountNavItems = useMemo(
+    () => [
       { to: "/plans", label: "Plano & Uso", icon: "plans" as const },
       { to: "/profile", label: "Perfil", icon: "profile" as const },
     ],
-    []
+    [],
   );
 
   const [authDebug, setAuthDebug] = useState<AuthDebugStatus>("ok");
@@ -912,59 +1202,66 @@ export default function AppShell({ onLogout }: Props) {
   const isFeed = loc.pathname.startsWith("/feed");
   const isDashboardRoute = loc.pathname.startsWith("/dashboard");
   const isMemoryDetailRoute = /^\/memories\/[^/]+/.test(loc.pathname);
-  const isSocialStageRoute = isFeed || isDashboardRoute;
+  const isMessagesRoute = loc.pathname.startsWith("/messages");
+  const isSocialStageRoute = isFeed || isDashboardRoute || isMessagesRoute;
 
   const dayBand = useMemo(() => nowKey(), []);
   const epicentroLine = useMemo(() => {
-    if (dayBand.includes("madrugada")) return "Silêncio por fora. Movimento por dentro.";
+    if (dayBand.includes("madrugada"))
+      return "Silêncio por fora. Movimento por dentro.";
     if (dayBand.includes("manhã")) return "Comece publicando o que importa.";
     if (dayBand.includes("tarde")) return "O mundo segue — por dentro.";
     return "A noite guarda confissões.";
   }, [dayBand]);
 
-  const HDUD_SHELL_NAV_WIDTH = 62;
-  const HDUD_SHELL_LEFT_RAIL_WIDTH = 256;
+  const HDUD_SHELL_NAV_WIDTH = 218;
   const HDUD_SHELL_RIGHT_RAIL_WIDTH = 260;
 
-  const HDUD_SHELL_STAGE_MAX_WIDTH = 1568;
-  const HDUD_SHELL_STAGE_GUTTER_LEFT = "clamp(22px, 2.6vw, 54px)";
-  const HDUD_SHELL_STAGE_GUTTER_RIGHT = "clamp(18px, 2.4vw, 46px)";
+  const HDUD_SHELL_STAGE_MAX_WIDTH = 1840;
+  const HDUD_SHELL_STAGE_GUTTER_LEFT = "clamp(10px, 1.2vw, 24px)";
+  const HDUD_SHELL_STAGE_GUTTER_RIGHT = "clamp(10px, 1.2vw, 24px)";
 
   const isEditorStage =
     loc.pathname.startsWith("/memories") ||
+    loc.pathname.startsWith("/stories") ||
     loc.pathname.startsWith("/chapters") ||
-    loc.pathname.startsWith("/timeline") ||
+    loc.pathname.startsWith("/books") ||
     loc.pathname.startsWith("/network") ||
     loc.pathname.startsWith("/plans") ||
     loc.pathname.startsWith("/profile") ||
     loc.pathname.startsWith("/settings");
 
-  const outletMaxWidth =
-    isDashboardRoute
-      ? 936
-      : isFeed
-        ? 860
+  const outletMaxWidth = isDashboardRoute
+    ? 936
+    : isFeed
+      ? 860
+      : isMessagesRoute
+        ? 1380
         : isMemoryDetailRoute
-          ? 1280
-          : isEditorStage
-            ? 1120
-            : 1180;
+        ? 1280
+        : isEditorStage
+          ? 1120
+          : 1180;
 
-  const outletPadding =
-    isSocialStageRoute
-      ? "18px 18px 28px 0px"
-      : isEditorStage
-        ? "18px 22px 28px 22px"
-        : "10px 12px 18px 10px";
+  const outletPadding = isSocialStageRoute
+    ? "18px 22px 28px 22px"
+    : isEditorStage
+      ? "18px 22px 28px 22px"
+      : "10px 12px 18px 10px";
 
-  const outletStageJustify: CSSProperties["justifyContent"] = isSocialStageRoute ? "flex-start" : "center";
-  const outletStageMargin: CSSProperties["margin"] = isSocialStageRoute ? "0" : "0 auto";
+  const outletStageJustify: CSSProperties["justifyContent"] = isSocialStageRoute
+    ? "flex-start"
+    : "center";
+  const outletStageMargin: CSSProperties["margin"] = isSocialStageRoute
+    ? "0"
+    : "0 auto";
 
-  const outletStageMaxWidth =
-    isDashboardRoute
-      ? 1240
-      : isFeed
-        ? 1168
+  const outletStageMaxWidth = isDashboardRoute
+    ? 1240
+    : isFeed
+      ? 1168
+      : isMessagesRoute
+        ? 1380
         : outletMaxWidth;
 
   const shellCardBase: CSSProperties = {
@@ -1013,8 +1310,10 @@ export default function AppShell({ onLogout }: Props) {
     cursor: "pointer",
     textAlign: "left",
     color: "var(--hdud-text)",
-    boxShadow: "0 8px 18px color-mix(in srgb, var(--hdud-shadow-1) 8%, transparent)",
-    transition: "transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease",
+    boxShadow:
+      "0 8px 18px color-mix(in srgb, var(--hdud-shadow-1) 8%, transparent)",
+    transition:
+      "transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease",
   };
 
   return (
@@ -1042,8 +1341,8 @@ export default function AppShell({ onLogout }: Props) {
           maxWidth: HDUD_SHELL_STAGE_MAX_WIDTH,
           display: "grid",
           gridTemplateColumns: isDashboardRoute
-            ? `${HDUD_SHELL_NAV_WIDTH}px ${HDUD_SHELL_LEFT_RAIL_WIDTH}px minmax(0, 1fr) ${HDUD_SHELL_RIGHT_RAIL_WIDTH}px`
-            : `${HDUD_SHELL_NAV_WIDTH}px ${HDUD_SHELL_LEFT_RAIL_WIDTH}px minmax(0, 1fr)`,
+            ? `${HDUD_SHELL_NAV_WIDTH}px minmax(0, 1fr) ${HDUD_SHELL_RIGHT_RAIL_WIDTH}px`
+            : `${HDUD_SHELL_NAV_WIDTH}px minmax(0, 1fr)`,
           columnGap: 0,
           height: "100vh",
           minHeight: 0,
@@ -1056,18 +1355,19 @@ export default function AppShell({ onLogout }: Props) {
             position: "sticky",
             top: 14,
             alignSelf: "start",
-            height: "calc(100vh - 28px)",
-            maxHeight: "calc(100vh - 28px)",
+            height: "min(820px, calc(100vh - 28px))",
+            maxHeight: "min(820px, calc(100vh - 28px))",
             overflow: "hidden",
             display: "flex",
             flexDirection: "column",
-            alignItems: "center",
-            padding: "14px 0",
-            gap: 10,
+            alignItems: "stretch",
+            padding: "12px 10px",
+            gap: 0,
             marginTop: 14,
             marginBottom: 14,
-            borderRadius: 26,
-            border: "1px solid color-mix(in srgb, var(--hdud-border) 78%, transparent)",
+            borderRadius: 28,
+            border:
+              "1px solid color-mix(in srgb, var(--hdud-border) 78%, transparent)",
             background:
               "linear-gradient(180deg, color-mix(in srgb, var(--hdud-surface) 96%, transparent), color-mix(in srgb, var(--hdud-surface-2) 98%, transparent))",
             backdropFilter: "blur(18px)",
@@ -1095,7 +1395,8 @@ export default function AppShell({ onLogout }: Props) {
                 width: 220,
                 height: 220,
                 borderRadius: 999,
-                background: "color-mix(in srgb, var(--hdud-accent-bg) 38%, transparent)",
+                background:
+                  "color-mix(in srgb, var(--hdud-accent-bg) 38%, transparent)",
                 filter: "blur(62px)",
                 opacity: 0.82,
               }}
@@ -1109,7 +1410,8 @@ export default function AppShell({ onLogout }: Props) {
                 width: 200,
                 height: 200,
                 borderRadius: 999,
-                background: "color-mix(in srgb, var(--hdud-warn-bg) 26%, transparent)",
+                background:
+                  "color-mix(in srgb, var(--hdud-warn-bg) 26%, transparent)",
                 filter: "blur(62px)",
                 opacity: 0.55,
               }}
@@ -1122,12 +1424,278 @@ export default function AppShell({ onLogout }: Props) {
               zIndex: 1,
               display: "flex",
               flexDirection: "column",
-              gap: 9,
+              gap: 2,
               width: "100%",
-              alignItems: "center",
+              height: "100%",
+              minHeight: 0,
+              alignItems: "stretch",
+              overflowY: "auto",
+              overflowX: "hidden",
+              paddingBottom: 0,
+              boxSizing: "border-box",
+              scrollbarWidth: "none",
             }}
           >
+            <button
+              type="button"
+              onClick={() => guardedNavigate("/profile")}
+              title="Abrir perfil"
+              aria-label="Abrir perfil"
+              style={{
+                width: "100%",
+                border:
+                  "1px solid color-mix(in srgb, var(--hdud-border) 76%, transparent)",
+                borderRadius: 22,
+                padding: 12,
+                minHeight: 92,
+                flexShrink: 0,
+                marginBottom: 6,
+                background:
+                  "linear-gradient(180deg, color-mix(in srgb, var(--hdud-surface) 96%, transparent), color-mix(in srgb, var(--hdud-surface-2) 92%, transparent))",
+                boxShadow:
+                  "0 14px 34px color-mix(in srgb, var(--hdud-shadow-1) 8%, transparent), inset 0 1px 0 rgba(255,255,255,0.22)",
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                cursor: "pointer",
+                color: "var(--hdud-text)",
+                textAlign: "left",
+                overflow: "hidden",
+              }}
+            >
+              <div
+                style={{
+                  width: 64,
+                  height: 64,
+                  borderRadius: 18,
+                  overflow: "hidden",
+                  flexShrink: 0,
+                  border:
+                    "1px solid color-mix(in srgb, var(--hdud-border) 70%, transparent)",
+                  background: "var(--hdud-surface-2)",
+                  display: "grid",
+                  placeItems: "center",
+                  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.25)",
+                }}
+              >
+                {miniProfile.avatar_url ? (
+                  <img
+                    src={miniProfile.avatar_url}
+                    alt={miniProfile.name || "Autor HDUD"}
+                    style={{
+                      width: "100%",
+                      height: "100%",
+                      objectFit: "cover",
+                      display: "block",
+                    }}
+                    onError={(e) => {
+                      (e.currentTarget as any).style.display = "none";
+                    }}
+                  />
+                ) : (
+                  <span
+                    style={{
+                      fontSize: 13,
+                      fontWeight: 950,
+                      letterSpacing: "-0.04em",
+                    }}
+                  >
+                    {miniProfile.initials}
+                  </span>
+                )}
+              </div>
+
+              <div style={{ minWidth: 0, flex: 1 }}>
+                <div
+                  style={{
+                    fontSize: 14,
+                    fontWeight: 950,
+                    lineHeight: 1.15,
+                    letterSpacing: "-0.04em",
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                  }}
+                >
+                  {miniProfile.name || "Autor HDUD"}
+                </div>
+                <div
+                  style={{
+                    marginTop: 4,
+                    fontSize: 11,
+                    fontWeight: 800,
+                    color: "var(--hdud-muted)",
+                    lineHeight: 1.18,
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                  }}
+                >
+                  {miniProfile.bio || "Presença narrativa"}
+                </div>
+                <div
+                  style={{
+                    marginTop: 2,
+                    fontSize: 11,
+                    fontWeight: 750,
+                    color: "var(--hdud-muted)",
+                    lineHeight: 1.18,
+                    whiteSpace: "nowrap",
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    opacity: 0.86,
+                  }}
+                >
+                  {miniProfile.headline || "HDUD"}
+                </div>
+              </div>
+            </button>
+
             {navItems.map((it) => {
+              const isActive = loc.pathname.startsWith(it.to);
+
+              return (
+                <NavLink
+                  key={it.to}
+                  to={it.to}
+                  onClick={(e) => {
+                    if (!confirmIfDirty(it.to)) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                    }
+                  }}
+                  title={it.label}
+                  aria-label={it.label}
+                  style={() => ({
+                    position: "relative",
+                    minHeight: 36,
+                    flexShrink: 0,
+                    width: "100%",
+                    borderRadius: 16,
+                    border: isActive
+                      ? "1px solid var(--hdud-accent-border)"
+                      : "1px solid transparent",
+                    background: isActive
+                      ? "linear-gradient(180deg, color-mix(in srgb, var(--hdud-accent-bg) 86%, transparent), color-mix(in srgb, var(--hdud-surface) 94%, transparent))"
+                      : "transparent",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 10,
+                    color: isActive
+                      ? "var(--hdud-text)"
+                      : "color-mix(in srgb, var(--hdud-text) 74%, transparent)",
+                    textDecoration: "none",
+                    padding: "0 10px",
+                    boxSizing: "border-box",
+                    transition:
+                      "transform 180ms ease, box-shadow 180ms ease, background 180ms ease, border-color 180ms ease, opacity 180ms ease, color 180ms ease",
+                    transform: isActive ? "translateX(1px)" : "translateX(0px)",
+                    boxShadow: isActive
+                      ? "0 14px 34px color-mix(in srgb, var(--hdud-accent-bg) 26%, transparent)"
+                      : "none",
+                    opacity: isActive ? 1 : 0.86,
+                    overflow: "hidden",
+                    fontSize: 13,
+                    fontWeight: 930,
+                    letterSpacing: "-0.02em",
+                  })}
+                >
+                  {() => (
+                    <>
+                      {isActive ? (
+                        <>
+                          <span
+                            aria-hidden
+                            style={{
+                              position: "absolute",
+                              left: 0,
+                              top: 10,
+                              bottom: 10,
+                              width: 3,
+                              borderRadius: 999,
+                              background: "var(--hdud-accent-border)",
+                              boxShadow:
+                                "0 0 16px color-mix(in srgb, var(--hdud-accent-border) 42%, transparent)",
+                            }}
+                          />
+                          <div
+                            aria-hidden
+                            style={{
+                              position: "absolute",
+                              inset: 0,
+                              borderRadius: 16,
+                              background:
+                                "radial-gradient(circle at 22% 50%, color-mix(in srgb, var(--hdud-accent-border) 12%, transparent) 0%, transparent 68%)",
+                              pointerEvents: "none",
+                            }}
+                          />
+                        </>
+                      ) : null}
+
+                      <span
+                        aria-hidden
+                        style={{
+                          width: 25,
+                          height: 25,
+                          minWidth: 25,
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          position: "relative",
+                          zIndex: 1,
+                          color: isActive
+                            ? "var(--hdud-accent-border)"
+                            : "currentColor",
+                          filter: isActive
+                            ? "drop-shadow(0 0 10px color-mix(in srgb, var(--hdud-accent-border) 18%, transparent))"
+                            : "none",
+                          transition:
+                            "filter 180ms ease, transform 180ms ease, color 180ms ease",
+                          transform: isActive ? "scale(1.04)" : "scale(1)",
+                        }}
+                      >
+                        <Icon name={it.icon} />
+                      </span>
+
+                      <span
+                        style={{
+                          position: "relative",
+                          zIndex: 1,
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                        }}
+                      >
+                        {it.label}
+                      </span>
+                      {it.to === "/messages" && socialUnread.messages > 0 ? (
+                        <span style={{ marginLeft: "auto", minWidth: 19, height: 19, padding: "0 5px", borderRadius: 999, display: "grid", placeItems: "center", background: "var(--hdud-accent-border)", color: "var(--hdud-text)", fontSize: 9, fontWeight: 950, position: "relative", zIndex: 1 }}>
+                          {socialUnread.messages > 99 ? "99+" : socialUnread.messages}
+                        </span>
+                      ) : null}
+                      {it.to === "/notifications" && socialUnread.notifications > 0 ? (
+                        <span style={{ marginLeft: "auto", minWidth: 19, height: 19, padding: "0 5px", borderRadius: 999, display: "grid", placeItems: "center", background: "var(--hdud-accent-border)", color: "var(--hdud-text)", fontSize: 9, fontWeight: 950, position: "relative", zIndex: 1 }}>
+                          {socialUnread.notifications > 99 ? "99+" : socialUnread.notifications}
+                        </span>
+                      ) : null}
+                    </>
+                  )}
+                </NavLink>
+              );
+            })}
+
+            <div
+              aria-hidden
+              style={{
+                height: 1,
+                margin: "4px 10px 2px",
+                background:
+                  "color-mix(in srgb, var(--hdud-border) 82%, transparent)",
+              }}
+            />
+
+
+            {accountNavItems.map((it) => {
               const isPlans = it.to === "/plans";
               const isActive = loc.pathname.startsWith(it.to);
 
@@ -1145,44 +1713,57 @@ export default function AppShell({ onLogout }: Props) {
                   aria-label={it.label}
                   style={() => ({
                     position: "relative",
-                    height: 44,
-                    width: 44,
+                    minHeight: 36,
+                    flexShrink: 0,
+                    width: "100%",
                     borderRadius: 15,
                     border: isActive
                       ? "1px solid var(--hdud-accent-border)"
-                      : isPlans
-                        ? `1px solid ${usageSoftBorder}`
+                      : isPlans && isPlanUsageAlert
+                        ? `1px solid ${usageAlertBorder}`
                         : "1px solid transparent",
                     background: isActive
                       ? "linear-gradient(180deg, color-mix(in srgb, var(--hdud-accent-bg) 86%, transparent), color-mix(in srgb, var(--hdud-surface) 94%, transparent))"
-                      : isPlans
-                        ? usageIndicatorBackground
+                      : isPlans && isPlanUsageAlert
+                        ? usageAlertBackground
                         : "transparent",
-                    display: "grid",
-                    placeItems: "center",
-                    color: isPlans ? usageAccent : "var(--hdud-text)",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 10,
+                    color: isActive
+                      ? "var(--hdud-text)"
+                      : isPlans && isPlanUsageAlert
+                        ? usageAlertAccent
+                        : "color-mix(in srgb, var(--hdud-text) 70%, transparent)",
+                    textDecoration: "none",
+                    padding: "0 10px",
+                    boxSizing: "border-box",
                     transition:
-                      "transform 180ms ease, box-shadow 180ms ease, background 180ms ease, border-color 180ms ease, opacity 180ms ease",
-                    transform: isActive ? "translateY(-1px) scale(1.03)" : "translateY(0px) scale(1)",
+                      "transform 180ms ease, box-shadow 180ms ease, background 180ms ease, border-color 180ms ease, opacity 180ms ease, color 180ms ease",
+                    transform: isActive ? "translateX(1px)" : "translateX(0px)",
                     boxShadow: isActive
-                      ? "0 16px 38px color-mix(in srgb, var(--hdud-accent-bg) 28%, transparent)"
+                      ? "0 14px 34px color-mix(in srgb, var(--hdud-accent-bg) 24%, transparent)"
                       : "none",
-                    opacity: isActive ? 1 : 0.88,
+                    opacity: isActive ? 1 : 0.84,
                     overflow: "hidden",
+                    fontSize: 13,
+                    fontWeight: 900,
+                    letterSpacing: "-0.02em",
                   })}
                 >
                   {() => (
                     <>
                       {isActive ? (
-                        <div
+                        <span
                           aria-hidden
                           style={{
                             position: "absolute",
-                            inset: 0,
-                            borderRadius: 15,
-                            background:
-                              "radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--hdud-accent-border) 15%, transparent) 0%, transparent 72%)",
-                            pointerEvents: "none",
+                            left: 0,
+                            top: 8,
+                            bottom: 8,
+                            width: 3,
+                            borderRadius: 999,
+                            background: "var(--hdud-accent-border)",
                           }}
                         />
                       ) : null}
@@ -1190,36 +1771,47 @@ export default function AppShell({ onLogout }: Props) {
                       <span
                         aria-hidden
                         style={{
-                          width: 22,
-                          height: 22,
+                          width: 25,
+                          height: 25,
+                          minWidth: 25,
                           display: "inline-flex",
                           alignItems: "center",
                           justifyContent: "center",
                           position: "relative",
                           zIndex: 1,
-                          filter: isActive
-                            ? "drop-shadow(0 0 12px color-mix(in srgb, var(--hdud-accent-border) 20%, transparent))"
-                            : "none",
-                          transition: "filter 180ms ease, transform 180ms ease",
-                          transform: isActive ? "scale(1.03)" : "scale(1)",
+                          color: isActive
+                            ? "var(--hdud-accent-border)"
+                            : "currentColor",
                         }}
                       >
                         <Icon name={it.icon} />
 
-                        {isPlans && (
+                        {isPlans && isPlanUsageAlert && (
                           <span
                             style={{
                               position: "absolute",
-                              top: 2,
+                              top: 3,
                               right: 2,
                               width: 7,
                               height: 7,
                               borderRadius: 999,
-                              background: usageBarColor,
-                              boxShadow: `0 0 0 3px rgba(255,255,255,0.95), 0 0 12px ${usageBarColor}`,
+                              background: usageAlertDot,
+                              boxShadow: `0 0 0 3px rgba(255,255,255,0.95), 0 0 12px ${usageAlertDot}`,
                             }}
                           />
                         )}
+                      </span>
+
+                      <span
+                        style={{
+                          position: "relative",
+                          zIndex: 1,
+                          whiteSpace: "nowrap",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                        }}
+                      >
+                        {it.label}
                       </span>
                     </>
                   )}
@@ -1227,253 +1819,147 @@ export default function AppShell({ onLogout }: Props) {
               );
             })}
 
-            <div
+            <button
+              onClick={() => guardedNavigate("/settings")}
+              title="Configurações"
+              aria-label="Configurações"
               style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: 9,
+                position: "relative",
+                minHeight: 36,
+                flexShrink: 0,
                 width: "100%",
+                borderRadius: 15,
+                border: loc.pathname.startsWith("/settings")
+                  ? "1px solid var(--hdud-accent-border)"
+                  : "1px solid transparent",
+                background: loc.pathname.startsWith("/settings")
+                  ? "linear-gradient(180deg, color-mix(in srgb, var(--hdud-accent-bg) 86%, transparent), color-mix(in srgb, var(--hdud-surface) 94%, transparent))"
+                  : "transparent",
+                display: "flex",
                 alignItems: "center",
-                paddingBottom: 8,
-                marginTop: 2,
+                gap: 10,
+                color: loc.pathname.startsWith("/settings")
+                  ? "var(--hdud-text)"
+                  : "color-mix(in srgb, var(--hdud-text) 70%, transparent)",
+                padding: "0 10px",
+                boxSizing: "border-box",
+                cursor: "pointer",
+                transition:
+                  "transform 180ms ease, box-shadow 180ms ease, background 180ms ease, border-color 180ms ease, color 180ms ease",
+                transform: loc.pathname.startsWith("/settings")
+                  ? "translateX(1px)"
+                  : "translateX(0px)",
+                boxShadow: loc.pathname.startsWith("/settings")
+                  ? "0 14px 34px color-mix(in srgb, var(--hdud-accent-bg) 24%, transparent)"
+                  : "none",
+                overflow: "hidden",
+                fontSize: 13,
+                fontWeight: 900,
+                letterSpacing: "-0.02em",
               }}
             >
-              <button
-                onClick={() => guardedNavigate("/settings")}
-                title="Configurações"
-                aria-label="Configurações"
-                style={{
-                  position: "relative",
-                  height: 44,
-                  width: 44,
-                  borderRadius: 15,
-                  border: loc.pathname.startsWith("/settings")
-                    ? "1px solid var(--hdud-accent-border)"
-                    : "1px solid transparent",
-                  background: loc.pathname.startsWith("/settings")
-                    ? "linear-gradient(180deg, color-mix(in srgb, var(--hdud-accent-bg) 86%, transparent), color-mix(in srgb, var(--hdud-surface) 94%, transparent))"
-                    : "transparent",
-                  display: "grid",
-                  placeItems: "center",
-                  color: "var(--hdud-text)",
-                  cursor: "pointer",
-                  transition:
-                    "transform 180ms ease, box-shadow 180ms ease, background 180ms ease, border-color 180ms ease",
-                  transform: loc.pathname.startsWith("/settings") ? "translateY(-1px) scale(1.03)" : "translateY(0px)",
-                  boxShadow: loc.pathname.startsWith("/settings")
-                    ? "0 16px 38px color-mix(in srgb, var(--hdud-accent-bg) 28%, transparent)"
-                    : "none",
-                  overflow: "hidden",
-                }}
-              >
-                {loc.pathname.startsWith("/settings") ? (
-                  <div
-                    aria-hidden
-                    style={{
-                      position: "absolute",
-                      inset: 0,
-                      borderRadius: 15,
-                      background:
-                        "radial-gradient(circle at 50% 50%, color-mix(in srgb, var(--hdud-accent-border) 15%, transparent) 0%, transparent 72%)",
-                      pointerEvents: "none",
-                    }}
-                  />
-                ) : null}
-
+              {loc.pathname.startsWith("/settings") ? (
                 <span
                   aria-hidden
                   style={{
-                    width: 22,
-                    height: 22,
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    position: "relative",
-                    zIndex: 1,
-                    filter: loc.pathname.startsWith("/settings")
-                      ? "drop-shadow(0 0 12px color-mix(in srgb, var(--hdud-accent-border) 20%, transparent))"
-                      : "none",
+                    position: "absolute",
+                    left: 0,
+                    top: 8,
+                    bottom: 8,
+                    width: 3,
+                    borderRadius: 999,
+                    background: "var(--hdud-accent-border)",
                   }}
-                >
-                  <Icon name={"settings"} />
-                </span>
-              </button>
+                />
+              ) : null}
 
-              <button
-                onClick={handleLogout}
-                title="Sair"
-                aria-label="Sair"
+              <span
+                aria-hidden
                 style={{
-                  height: 44,
-                  width: 44,
-                  borderRadius: 15,
-                  border: "1px solid transparent",
-                  background: "transparent",
-                  display: "grid",
-                  placeItems: "center",
-                  color: "var(--hdud-text)",
-                  cursor: "pointer",
-                  opacity: 0.82,
-                  transition: "opacity 180ms ease, transform 180ms ease, background 180ms ease",
+                  width: 25,
+                  height: 25,
+                  minWidth: 25,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  position: "relative",
+                  zIndex: 1,
+                  color: loc.pathname.startsWith("/settings")
+                    ? "var(--hdud-accent-border)"
+                    : "currentColor",
                 }}
               >
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden>
-                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-                  <path d="M16 17l5-5-5-5M21 12H9" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-                </svg>
-              </button>
-            </div>
-          </div>
-        </aside>
+                <Icon name={"settings"} />
+              </span>
 
-        <aside
-          style={{
-            borderRight: "1px solid color-mix(in srgb, var(--hdud-border) 82%, transparent)",
-            background:
-              "linear-gradient(180deg, color-mix(in srgb, var(--hdud-bg) 94%, transparent), color-mix(in srgb, var(--hdud-surface-2) 22%, transparent))",
-            padding: "14px 10px 12px",
-            position: "sticky",
-            top: 0,
-            alignSelf: "start",
-            height: "100vh",
-            overflowY: "auto",
-            overflowX: "hidden",
-            boxSizing: "border-box",
-          }}
-        >
-          <div
-            style={{
-              ...shellCardBase,
-              borderRadius: 22,
-              padding: 12,
-            }}
-          >
-            <div
-              aria-hidden
+              <span style={{ position: "relative", zIndex: 1 }}>
+                Configurações
+              </span>
+            </button>
+
+            <button
+              onClick={handleLogout}
+              title="Sair"
+              aria-label="Sair"
               style={{
-                position: "absolute",
-                top: -90,
-                right: -80,
-                width: 190,
-                height: 190,
-                borderRadius: 999,
-                background: "color-mix(in srgb, var(--hdud-accent-bg) 38%, transparent)",
-                filter: "blur(55px)",
-                opacity: 0.8,
-                pointerEvents: "none",
+                position: "relative",
+                minHeight: 36,
+                flexShrink: 0,
+                width: "100%",
+                borderRadius: 15,
+                border: "1px solid transparent",
+                background: "transparent",
+                display: "flex",
+                alignItems: "center",
+                gap: 10,
+                color: "color-mix(in srgb, var(--hdud-text) 70%, transparent)",
+                padding: "0 10px",
+                boxSizing: "border-box",
+                cursor: "pointer",
+                opacity: 0.84,
+                transition:
+                  "opacity 180ms ease, transform 180ms ease, background 180ms ease, color 180ms ease",
+                fontSize: 13,
+                fontWeight: 900,
+                letterSpacing: "-0.02em",
               }}
-            />
-
-            <div style={{ position: "relative", zIndex: 1, display: "flex", alignItems: "center", gap: 12 }}>
-              <MiniProfileAvatar name={miniProfile.name} initials={miniProfile.initials} avatarUrl={miniProfile.avatar_url} />
-
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontWeight: 950, lineHeight: 1.08, fontSize: 15, letterSpacing: "-0.04em" }}>
-                  {miniProfile.name || "Autor HDUD"}
-                </div>
-                <div style={{ fontSize: 11, color: "var(--hdud-muted)", marginTop: 4, lineHeight: 1.26, fontWeight: 750 }}>
-                  {miniProfile.bio || "Presença narrativa em construção."}
-                </div>
-                <div style={{ fontSize: 11, color: "var(--hdud-muted)", marginTop: 2, lineHeight: 1.24, fontWeight: 700 }}>
-                  {miniProfile.headline || "HDUD"}
-                </div>
-              </div>
-            </div>
-
-            {DEBUG_AUTH && (
-              <div style={{ marginTop: 10, fontSize: 12, color: "var(--hdud-muted)" }}>
-                auth: <b>{authDebug}</b>
-              </div>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => guardedNavigate("/plans")}
-            title="Abrir detalhes de plano e uso"
-            aria-label="Abrir detalhes de plano e uso"
-            style={{
-              position: "relative",
-              overflow: "hidden",
-              marginTop: 12,
-              width: "100%",
-              textAlign: "left",
-              background:
-                "linear-gradient(180deg, color-mix(in srgb, #ffffff 96%, var(--hdud-bg)), color-mix(in srgb, #ffffff 88%, var(--hdud-bg)))",
-              border: `1px solid ${usageSoftBorder}`,
-              borderRadius: 22,
-              padding: 12,
-              boxShadow:
-                resolvedVisualLevel === "recovery"
-                  ? "0 16px 36px rgba(239,68,68,0.11)"
-                  : resolvedVisualLevel === "attention"
-                    ? "0 16px 36px rgba(249,115,22,0.10)"
-                    : resolvedVisualLevel === "critical"
-                      ? "0 16px 36px rgba(239,68,68,0.10)"
-                      : resolvedVisualLevel === "warning"
-                        ? "0 16px 36px rgba(245,158,11,0.10)"
-                        : "0 12px 28px rgba(15,23,42,0.07)",
-              cursor: "pointer",
-              transition: "transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease",
-            }}
-          >
-            <div>
-              <div style={{ fontSize: 11, fontWeight: 950, color: "#6b7280", letterSpacing: "0.04em" }}>💳 Plano & Uso</div>
-
-              <div style={{ marginTop: 8, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                <div style={{ fontSize: 18, fontWeight: 950, color: "#111827", lineHeight: 1.05, letterSpacing: "-0.05em" }}>
-                  {currentPlanLabel}
-                </div>
-
-                <div
-                  style={{
-                    borderRadius: 999,
-                    padding: "6px 9px",
-                    fontSize: 10,
-                    fontWeight: 950,
-                    background: usageStatusPill.bg,
-                    color: usageStatusPill.text,
-                    border: `1px solid ${usageStatusPill.border}`,
-                    whiteSpace: "nowrap",
-                    flexShrink: 0,
-                  }}
+            >
+              <span
+                aria-hidden
+                style={{
+                  width: 25,
+                  height: 25,
+                  minWidth: 25,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  aria-hidden
                 >
-                  {usageStatusPill.label}
-                </div>
-              </div>
-            </div>
-
-            {isUsageValidating && (
-              <div style={{ marginTop: 7, display: "inline-flex", alignItems: "center", gap: 7, fontSize: 10, color: "#9ca3af", fontWeight: 850 }}>
-                <span style={{ width: 8, height: 8, borderRadius: 999, background: usageBarColor, display: "inline-block", boxShadow: `0 0 0 4px ${usageIndicatorBackground}` }} />
-                Atualizando uso...
-              </div>
-            )}
-
-            <div style={{ marginTop: 11, height: 9, borderRadius: 999, background: "#eef2f7", overflow: "hidden" }}>
-              <div style={{ width: `${usedPct}%`, height: "100%", borderRadius: 999, background: usageBarColor, transition: "width 180ms ease" }} />
-            </div>
-
-            <div style={{ marginTop: 8, display: "flex", justifyContent: "space-between", gap: 8, fontSize: 11, color: "#667085", fontWeight: 850 }}>
-              <span>{usedPct}% utilizado</span>
-              <span>{remainingPct}% restante</span>
-            </div>
-
-            <div style={{ marginTop: 8, display: "flex", justifyContent: "space-between", gap: 8, fontSize: 11, color: "#667085" }}>
-              <span>
-                Consumido: <strong style={{ color: "#111827" }}>{formatSeconds(consumedSeconds)}</strong>
+                  <path
+                    d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                  />
+                  <path
+                    d="M16 17l5-5-5-5M21 12H9"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                  />
+                </svg>
               </span>
-              <span>
-                Restante: <strong style={{ color: "#111827" }}>{formatSeconds(remainingSeconds)}</strong>
-              </span>
-            </div>
 
-            {reservedSeconds > 0 && (
-              <div style={{ marginTop: 7, fontSize: 11, color: usageAccent, fontWeight: 850 }}>
-                Em processamento: {formatSeconds(reservedSeconds)}
-              </div>
-            )}
-          </button>
+              <span>Sair</span>
+            </button>
+          </div>
         </aside>
 
         <main
@@ -1509,7 +1995,8 @@ export default function AppShell({ onLogout }: Props) {
             style={{
               background:
                 "linear-gradient(180deg, color-mix(in srgb, var(--hdud-bg) 94%, transparent), color-mix(in srgb, var(--hdud-surface-2) 18%, transparent))",
-              borderLeft: "1px solid color-mix(in srgb, var(--hdud-border) 82%, transparent)",
+              borderLeft:
+                "1px solid color-mix(in srgb, var(--hdud-border) 82%, transparent)",
               padding: "14px 10px 10px 10px",
               height: "100vh",
               overflowY: "hidden",
@@ -1519,18 +2006,51 @@ export default function AppShell({ onLogout }: Props) {
           >
             <div style={{ display: "grid", gap: 10 }}>
               <div style={leftCardStyle}>
-                <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "flex-start",
+                    justifyContent: "space-between",
+                    gap: 8,
+                  }}
+                >
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11, fontWeight: 950, letterSpacing: 0.7, textTransform: "uppercase" }}>
+                    <div
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 6,
+                        fontSize: 11,
+                        fontWeight: 950,
+                        letterSpacing: 0.7,
+                        textTransform: "uppercase",
+                      }}
+                    >
                       <span>⚠️</span>
                       <span>Pulso narrativo</span>
                     </div>
 
-                    <div style={{ marginTop: 7, fontSize: 13, fontWeight: 950, lineHeight: 1.2, letterSpacing: "-0.04em" }}>
+                    <div
+                      style={{
+                        marginTop: 7,
+                        fontSize: 13,
+                        fontWeight: 950,
+                        lineHeight: 1.2,
+                        letterSpacing: "-0.04em",
+                      }}
+                    >
                       O presente está narrando.
                     </div>
 
-                    <div style={{ marginTop: 5, fontSize: 11, opacity: 0.74, fontWeight: 750, lineHeight: 1.28 }}>
+                    <div
+                      style={{
+                        marginTop: 5,
+                        fontSize: 11,
+                        opacity: 0.74,
+                        fontWeight: 750,
+                        lineHeight: 1.28,
+                      }}
+                    >
                       {epicentroLine}
                     </div>
                   </div>
@@ -1595,7 +2115,12 @@ export default function AppShell({ onLogout }: Props) {
                       <img
                         src={miniProfile.avatar_url}
                         alt="avatar"
-                        style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
+                        style={{
+                          width: "100%",
+                          height: "100%",
+                          objectFit: "cover",
+                          display: "block",
+                        }}
                         onError={(e) => {
                           (e.currentTarget as any).style.display = "none";
                         }}
@@ -1606,10 +2131,25 @@ export default function AppShell({ onLogout }: Props) {
                   </div>
 
                   <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ fontSize: 11, fontWeight: 850, color: "var(--hdud-muted)", letterSpacing: "0.03em" }}>
+                    <div
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 850,
+                        color: "var(--hdud-muted)",
+                        letterSpacing: "0.03em",
+                      }}
+                    >
                       PUBLICAÇÃO
                     </div>
-                    <div style={{ marginTop: 2, fontSize: 15, fontWeight: 950, lineHeight: 1.05, letterSpacing: "-0.04em" }}>
+                    <div
+                      style={{
+                        marginTop: 2,
+                        fontSize: 15,
+                        fontWeight: 950,
+                        lineHeight: 1.05,
+                        letterSpacing: "-0.04em",
+                      }}
+                    >
                       Começar publicação
                     </div>
                   </div>
@@ -1631,7 +2171,8 @@ export default function AppShell({ onLogout }: Props) {
                     fontWeight: 950,
                     cursor: "pointer",
                     color: "var(--hdud-text)",
-                    boxShadow: "0 12px 26px color-mix(in srgb, var(--hdud-accent-bg) 20%, transparent)",
+                    boxShadow:
+                      "0 12px 26px color-mix(in srgb, var(--hdud-accent-bg) 20%, transparent)",
                   }}
                   title="Começar publicação"
                 >
@@ -1639,17 +2180,29 @@ export default function AppShell({ onLogout }: Props) {
                 </button>
 
                 <div style={{ marginTop: 12, display: "grid", gap: 8 }}>
-                  <button type="button" onClick={() => guardedNavigate("/memories")} style={leftActionButtonStyle}>
+                  <button
+                    type="button"
+                    onClick={() => guardedNavigate("/memories")}
+                    style={leftActionButtonStyle}
+                  >
                     <span style={{ fontSize: 14 }}>📝</span>
                     <span>Memória</span>
                   </button>
 
-                  <button type="button" onClick={() => guardedNavigate("/memories")} style={leftActionButtonStyle}>
+                  <button
+                    type="button"
+                    onClick={() => guardedNavigate("/memories")}
+                    style={leftActionButtonStyle}
+                  >
                     <span style={{ fontSize: 14 }}>🖼️</span>
                     <span>Foto</span>
                   </button>
 
-                  <button type="button" onClick={() => guardedNavigate("/chapters")} style={leftActionButtonStyle}>
+                  <button
+                    type="button"
+                    onClick={() => guardedNavigate("/chapters")}
+                    style={leftActionButtonStyle}
+                  >
                     <span style={{ fontSize: 14 }}>📚</span>
                     <span>Escrever capítulo</span>
                   </button>
@@ -1657,12 +2210,27 @@ export default function AppShell({ onLogout }: Props) {
               </div>
 
               <div style={leftCardStyle}>
-                <div style={{ fontSize: 12, fontWeight: 980, lineHeight: 1.18, letterSpacing: -0.3 }}>
+                <div
+                  style={{
+                    fontSize: 12,
+                    fontWeight: 980,
+                    lineHeight: 1.18,
+                    letterSpacing: -0.3,
+                  }}
+                >
                   Identidade é ativo.
                   <br />
                   Registro é poder.
                 </div>
-                <div style={{ marginTop: 7, fontSize: 11, opacity: 0.78, fontWeight: 750, lineHeight: 1.28 }}>
+                <div
+                  style={{
+                    marginTop: 7,
+                    fontSize: 11,
+                    opacity: 0.78,
+                    fontWeight: 750,
+                    lineHeight: 1.28,
+                  }}
+                >
                   O HDUD trata memória como infraestrutura.
                 </div>
               </div>

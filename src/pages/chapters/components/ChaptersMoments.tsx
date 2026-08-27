@@ -1,6 +1,11 @@
 // C:\HDUD_DATA\hdud-web-app\src\pages\chapters\components\ChaptersMoments.tsx
 
 import React from "react";
+import {
+  EditorialEmptyState,
+  EditorialPanel,
+  EditorialSection,
+} from "../../../components/hes";
 import type { ChaptersPageUI } from "../styles";
 import type { ApiChapterListItem } from "../types";
 import { formatDateBRShort } from "../utils";
@@ -17,93 +22,133 @@ type Props = {
   onOpenChapter: (chapterId: number) => void;
 };
 
+function MomentCard({
+  label,
+  chapter,
+  onOpen,
+}: {
+  label: string;
+  chapter: ApiChapterListItem;
+  onOpen: () => void;
+}) {
+  return (
+    <EditorialPanel
+      variant="soft"
+      radius={20}
+      padding={16}
+      onClick={onOpen}
+    >
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 10, alignItems: "flex-start" }}>
+        <div style={{ minWidth: 0 }}>
+          <div
+            style={{
+              color: "var(--hdud-muted)",
+              fontSize: 11,
+              fontWeight: 950,
+              textTransform: "uppercase",
+              letterSpacing: ".1em",
+            }}
+          >
+            {label}
+          </div>
+
+          <div
+            style={{
+              marginTop: 7,
+              color: "var(--hdud-text)",
+              fontSize: 17,
+              lineHeight: 1.2,
+              fontWeight: 980,
+              letterSpacing: "-0.03em",
+            }}
+          >
+            {chapter.title?.trim() ? chapter.title : `Capítulo #${chapter.chapter_id}`}
+          </div>
+        </div>
+
+        <div
+          style={{
+            color: "var(--hdud-muted)",
+            fontSize: 12,
+            fontWeight: 850,
+            whiteSpace: "nowrap",
+          }}
+        >
+          {formatDateBRShort(chapter.updated_at || chapter.created_at)}
+        </div>
+      </div>
+
+      <div
+        style={{
+          marginTop: 10,
+          color: "var(--hdud-muted)",
+          fontSize: 13,
+          lineHeight: 1.5,
+          fontWeight: 760,
+        }}
+      >
+        {chapter.description || "Abra e descreva a fase com 1–2 frases."}
+      </div>
+    </EditorialPanel>
+  );
+}
+
 export default function ChaptersMoments({
-  ui,
   latestChapter,
   pulseLabel,
   destaque,
   revisitar,
-  hoverId,
   setHoverId,
   confirmIfDirty,
   onOpenChapter,
 }: Props) {
-  return (
-    <div style={ui.card}>
-      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
-        <div style={ui.cardTitle}>Momento</div>
-        <div style={{ opacity: 0.75, fontSize: 12, fontWeight: 900 }}>
-          {latestChapter ? `Pulso: ${pulseLabel}` : "Pulso: em silêncio"}
-        </div>
-      </div>
+  function open(label: string, chapter: ApiChapterListItem) {
+    if (!confirmIfDirty(label)) return;
+    onOpenChapter(chapter.chapter_id);
+  }
 
-      <div style={ui.grid2}>
+  return (
+    <EditorialSection
+      title="Momento"
+      subtitle={latestChapter ? `Pulso: ${pulseLabel}` : "Pulso: em silêncio"}
+    >
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 12 }}>
         {destaque ? (
           <div
-            style={ui.momentCard}
-            onClick={() => {
-              if (!confirmIfDirty("Abrir capítulo (em destaque)")) return;
-              onOpenChapter(destaque.chapter_id);
-            }}
             onMouseEnter={() => setHoverId(destaque.chapter_id)}
             onMouseLeave={() => setHoverId((v) => (v === destaque.chapter_id ? null : v))}
-            title="Abrir capítulo"
           >
-            <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
-              <div>
-                <div style={{ opacity: 0.8, fontSize: 12, fontWeight: 900 }}>Em destaque</div>
-                <p style={ui.momentTitle}>
-                  {destaque.title?.trim() ? destaque.title : `Capítulo #${destaque.chapter_id}`}
-                </p>
-              </div>
-              <div style={{ opacity: 0.7, fontSize: 12, fontWeight: 900, whiteSpace: "nowrap" }}>
-                {formatDateBRShort(destaque.updated_at || destaque.created_at)}
-              </div>
-            </div>
-            <div style={ui.momentMeta}>
-              {destaque.description ? destaque.description : "Abra e descreva a fase com 1–2 frases."}
-            </div>
+            <MomentCard
+              label="Em destaque"
+              chapter={destaque}
+              onOpen={() => open("Abrir capítulo em destaque", destaque)}
+            />
           </div>
         ) : (
-          <div style={ui.empty}>
-            <p style={ui.emptyTitle}>Seu mapa começa aqui.</p>
-            <div style={ui.emptyText}>Crie o primeiro capítulo e dê estrutura às suas memórias.</div>
-          </div>
+          <EditorialEmptyState
+            title="Seu mapa começa aqui."
+            description="Crie o primeiro capítulo e dê estrutura às suas memórias."
+          />
         )}
 
         {revisitar ? (
           <div
-            style={ui.momentCard}
-            onClick={() => {
-              if (!confirmIfDirty("Abrir capítulo (revisitar)")) return;
-              onOpenChapter(revisitar.chapter_id);
-            }}
             onMouseEnter={() => setHoverId(revisitar.chapter_id)}
             onMouseLeave={() => setHoverId((v) => (v === revisitar.chapter_id ? null : v))}
-            title="Abrir capítulo"
           >
-            <div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}>
-              <div>
-                <div style={{ opacity: 0.8, fontSize: 12, fontWeight: 900 }}>Revisitar</div>
-                <p style={ui.momentTitle}>
-                  {revisitar.title?.trim() ? revisitar.title : `Capítulo #${revisitar.chapter_id}`}
-                </p>
-              </div>
-              <div style={{ opacity: 0.7, fontSize: 12, fontWeight: 900, whiteSpace: "nowrap" }}>
-                {formatDateBRShort(revisitar.created_at)}
-              </div>
-            </div>
-            <div style={ui.momentMeta}>
-              {revisitar.description ? revisitar.description : "Volte aqui e refine — capítulos ficam melhores com revisita."}
-            </div>
+            <MomentCard
+              label="Revisitar"
+              chapter={revisitar}
+              onOpen={() => open("Abrir capítulo para revisitar", revisitar)}
+            />
           </div>
         ) : (
-          <div style={ui.empty}>
-            <p style={ui.emptyTitle}>Sem revisitas ainda.</p>
-            <div style={ui.emptyText}>Quando você tiver mais capítulos, eu trago um antigo de forma orgânica.</div>
-          </div>
+          <EditorialEmptyState
+            title="Sem revisitas ainda."
+            description="Quando você tiver mais capítulos, eu trarei um deles para amadurecimento editorial."
+          />
         )}
       </div>
-    </div>
+    </EditorialSection>
   );
 }

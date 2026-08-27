@@ -1,0 +1,35 @@
+/* C:\HDUD_DATA\hdud-web-app\src\theme\palettes\aurora.css */
+
+/* Paleta 4 — AURORA */
+html[data-hdud-palette="aurora"] {
+  color-scheme: light;
+
+  --hdud-bg: #f8f6ff;
+  --hdud-surface: color-mix(in srgb, #ffffff 92%, #f8f6ff);
+  --hdud-surface-2: color-mix(in srgb, #ffffff 84%, #f8f6ff);
+  --hdud-card: var(--hdud-surface);
+
+  --hdud-text: rgba(17, 24, 39, 0.96);
+  --hdud-muted: rgba(17, 24, 39, 0.62);
+  --hdud-border: color-mix(in srgb, rgba(17, 24, 39, 0.16) 70%, transparent);
+  --hdud-hover: rgba(17, 24, 39, 0.06);
+
+  --hdud-accent-bg: rgba(140, 90, 255, 0.16);
+  --hdud-accent-border: rgba(140, 90, 255, 0.32);
+  --hdud-primary-bg: rgba(40, 35, 70, 0.95);
+  --hdud-primary-text: #ffffff;
+  --hdud-focus: rgba(140, 90, 255, 0.55);
+
+  --hdud-success-bg: rgba(60, 180, 180, 0.14);
+  --hdud-success-border: rgba(60, 180, 180, 0.32);
+  --hdud-warn-bg: rgba(210, 120, 255, 0.14);
+  --hdud-warn-border: rgba(210, 120, 255, 0.32);
+  --hdud-danger-bg: rgba(235, 90, 140, 0.14);
+  --hdud-danger-border: rgba(235, 90, 140, 0.30);
+
+  --hdud-shadow-0: 0 0 0 rgba(0,0,0,0);
+  --hdud-light-narrative: radial-gradient(720px 360px at 50% 0%, rgba(140,90,255,.10), transparent 72%);
+  --hdud-scrollbar-thumb: color-mix(in srgb, rgba(17, 24, 39, 0.62) 34%, transparent);
+  --hdud-scrollbar-thumb-hover: color-mix(in srgb, rgba(17, 24, 39, 0.62) 54%, transparent);
+}
+

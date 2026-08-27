@@ -1,6 +1,13 @@
 // C:\HDUD_DATA\hdud-web-app\src\memories\MemoryList.tsx
+
 import React from "react";
 import { Link } from "react-router-dom";
+import {
+  EditorialEmptyState,
+  EditorialPanel,
+  EditorialTimelineLayout,
+  type EditorialTimelineItem,
+} from "../components/hes";
 
 type Memory = {
   id: string;
@@ -13,54 +20,46 @@ type Props = {
   memories: Memory[];
 };
 
+function formatDate(value?: string | null) {
+  if (!value) return "Sem data";
+  try {
+    return new Date(value).toLocaleString("pt-BR");
+  } catch {
+    return value;
+  }
+}
+
 export default function MemoryList({ memories }: Props) {
+  if (!memories.length) {
+    return (
+      <EditorialEmptyState
+        title="Nenhuma memória encontrada."
+        description="Quando o autor criar uma memória, ela aparecerá aqui como parte do acervo narrativo."
+      />
+    );
+  }
+
+  const items: EditorialTimelineItem[] = memories.map((memory) => ({
+    id: memory.id,
+    title: (
+      <Link
+        to={`/memories/${memory.id}`}
+        style={{
+          color: "inherit",
+          textDecoration: "none",
+        }}
+      >
+        {memory.title || "Sem título"}
+      </Link>
+    ),
+    subtitle: memory.version ? `Versão ${memory.version}` : "Snapshot editorial",
+    meta: formatDate(memory.created_at),
+    marker: memory.version ? `v${memory.version}` : "M",
+  }));
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      {memories.map((m) => (
-        <Link
-          key={m.id}
-          to={`/memories/${m.id}`}
-          style={{ textDecoration: "none" }}
-        >
-          <div
-            style={{
-              background: "linear-gradient(180deg,#0B1220,#0A1020)",
-              border: "1px solid rgba(148,163,184,0.12)",
-              borderRadius: 14,
-              padding: "14px 16px",
-              boxShadow: "0 6px 22px rgba(0,0,0,0.25)",
-              transition: "transform .12s ease, border-color .12s ease",
-            }}
-          >
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                marginBottom: 6,
-              }}
-            >
-              <strong style={{ color: "#E5E7EB", fontSize: 14 }}>
-                {m.title || "Sem título"}
-              </strong>
-
-              <span
-                style={{
-                  fontSize: 11,
-                  color: "#94A3B8",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {new Date(m.created_at).toLocaleString("pt-BR")}
-              </span>
-            </div>
-
-            <div style={{ fontSize: 12, color: "#94A3B8" }}>
-              {m.version ? `v${m.version}` : "snapshot"}
-            </div>
-          </div>
-        </Link>
-      ))}
-    </div>
+    <EditorialPanel>
+      <EditorialTimelineLayout items={items} />
+    </EditorialPanel>
   );
 }

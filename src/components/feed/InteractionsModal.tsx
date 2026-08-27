@@ -8,7 +8,7 @@ type TabType = "likes" | "comments" | "shares";
 type Props = {
   isOpen: boolean;
   onClose: () => void;
-  targetType: "MEMORY" | "CHAPTER";
+  targetType: "MEMORY" | "CHAPTER" | "BOOK";
   targetId: number;
   initialTab?: TabType;
 };
@@ -281,9 +281,9 @@ function StateBlock({
       <div
         style={{
           ...styles.stateIcon,
-          background: tone === "error" ? "#fef2f2" : "#f8fafc",
-          color: tone === "error" ? "#b91c1c" : "#475569",
-          borderColor: tone === "error" ? "#fecaca" : "#dbe3ee",
+          background: tone === "error" ? "var(--hdud-danger-bg)" : "var(--hdud-surface-2)",
+          color: tone === "error" ? "color-mix(in srgb, var(--hdud-danger-border) 75%, var(--hdud-text))" : "color-mix(in srgb, var(--hdud-text) 72%, transparent)",
+          borderColor: tone === "error" ? "var(--hdud-danger-border)" : "var(--hdud-border)",
         }}
       >
         {icon}
@@ -331,7 +331,7 @@ function InteractionRow({ item, tab }: { item: InteractionItem; tab: TabType }) 
     <div
       style={{
         ...styles.item,
-        background: hover ? "#f8fafc" : "#ffffff",
+        background: hover ? "var(--hdud-tone-soft-hover)" : "var(--hdud-tone-page-bg)",
         transform: hover ? "translateY(-1px)" : "translateY(0)",
         boxShadow: hover ? "0 8px 18px rgba(15, 23, 42, 0.04)" : "none",
       }}
@@ -402,8 +402,8 @@ function Tab({ label, active, onClick }: { label: string; active: boolean; onCli
       onClick={onClick}
       style={{
         ...styles.tab,
-        color: active ? "#0f172a" : "#64748b",
-        borderBottomColor: active ? "#2563eb" : "transparent",
+        color: active ? "var(--hdud-text)" : "var(--hdud-muted)",
+        borderBottomColor: active ? "var(--hdud-tone-accent)" : "transparent",
         fontWeight: active ? 950 : 850,
       }}
     >
@@ -427,7 +427,7 @@ const styles: Record<string, CSSProperties> = {
   modal: {
     width: "min(640px, 100%)",
     maxHeight: "86vh",
-    background: "#fff",
+    background: "var(--hdud-tone-page-bg)",
     borderRadius: 16,
     overflow: "hidden",
     border: "1px solid rgba(226,232,240,0.95)",
@@ -441,28 +441,28 @@ const styles: Record<string, CSSProperties> = {
     justifyContent: "space-between",
     alignItems: "flex-start",
     gap: 14,
-    borderBottom: "1px solid #eef2f7",
-    background: "#ffffff",
+    borderBottom: "1px solid color-mix(in srgb, var(--hdud-border) 60%, transparent)",
+    background: "var(--hdud-tone-page-bg)",
   },
   headerText: {
     display: "grid",
     gap: 4,
   },
   title: {
-    color: "#0f172a",
+    color: "var(--hdud-text)",
     fontSize: 20,
     fontWeight: 950,
     letterSpacing: "-0.02em",
   },
   subtitle: {
-    color: "#64748b",
+    color: "var(--hdud-muted)",
     fontSize: 13,
     fontWeight: 800,
   },
   closeButton: {
-    border: "1px solid #e2e8f0",
-    background: "#ffffff",
-    color: "#334155",
+    border: "1px solid var(--hdud-border)",
+    background: "var(--hdud-tone-page-bg)",
+    color: "color-mix(in srgb, var(--hdud-text) 82%, transparent)",
     fontSize: 24,
     lineHeight: 1,
     cursor: "pointer",
@@ -478,8 +478,8 @@ const styles: Record<string, CSSProperties> = {
     gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
     gap: 0,
     padding: "0 18px",
-    background: "#ffffff",
-    borderBottom: "1px solid #eef2f7",
+    background: "var(--hdud-tone-page-bg)",
+    borderBottom: "1px solid color-mix(in srgb, var(--hdud-border) 60%, transparent)",
   },
   tab: {
     padding: "13px 8px 12px",
@@ -493,14 +493,14 @@ const styles: Record<string, CSSProperties> = {
   content: {
     maxHeight: "calc(86vh - 128px)",
     overflow: "auto",
-    background: "#ffffff",
+    background: "var(--hdud-tone-page-bg)",
   },
   item: {
     display: "grid",
     gridTemplateColumns: "56px 1fr",
     gap: 12,
     padding: "14px 22px",
-    borderBottom: "1px solid #eef2f7",
+    borderBottom: "1px solid color-mix(in srgb, var(--hdud-border) 60%, transparent)",
     alignItems: "start",
   },
   avatarWrap: {
@@ -513,17 +513,17 @@ const styles: Record<string, CSSProperties> = {
     height: 48,
     borderRadius: "50%",
     objectFit: "cover",
-    border: "1px solid #dbe3ee",
+    border: "1px solid var(--hdud-border)",
     display: "block",
-    background: "#f8fafc",
+    background: "var(--hdud-surface-2)",
   },
   avatarFallback: {
     width: 48,
     height: 48,
     borderRadius: "50%",
-    background: "#f8fafc",
-    border: "1px solid #dbe3ee",
-    color: "#0f172a",
+    background: "var(--hdud-surface-2)",
+    border: "1px solid var(--hdud-border)",
+    color: "var(--hdud-text)",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -535,8 +535,8 @@ const styles: Record<string, CSSProperties> = {
     position: "absolute",
     bottom: -1,
     right: -1,
-    background: "#2563eb",
-    color: "#fff",
+    background: "var(--hdud-tone-accent)",
+    color: "var(--hdud-primary-text)",
     borderRadius: "50%",
     fontSize: 10,
     width: 18,
@@ -544,7 +544,7 @@ const styles: Record<string, CSSProperties> = {
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    border: "2px solid #ffffff",
+    border: "2px solid var(--hdud-surface)",
   },
   body: {
     minWidth: 0,
@@ -559,25 +559,25 @@ const styles: Record<string, CSSProperties> = {
     flexWrap: "wrap",
   },
   authorName: {
-    color: "#0f172a",
+    color: "var(--hdud-text)",
     fontSize: 15,
     fontWeight: 950,
     lineHeight: 1.2,
   },
   time: {
-    color: "#64748b",
+    color: "var(--hdud-muted)",
     fontSize: 12,
     fontWeight: 750,
   },
   message: {
-    color: "#334155",
+    color: "color-mix(in srgb, var(--hdud-text) 82%, transparent)",
     fontSize: 14,
     lineHeight: 1.5,
     fontWeight: 600,
     whiteSpace: "pre-wrap",
   },
   messageMuted: {
-    color: "#64748b",
+    color: "var(--hdud-muted)",
     fontSize: 13,
     lineHeight: 1.45,
     fontWeight: 750,
@@ -588,14 +588,14 @@ const styles: Record<string, CSSProperties> = {
     marginTop: 2,
   },
   shareMeta: {
-    color: "#64748b",
+    color: "var(--hdud-muted)",
     fontSize: 11,
     fontWeight: 900,
     textTransform: "uppercase",
     letterSpacing: "0.05em",
   },
   externalLink: {
-    color: "#1d4ed8",
+    color: "var(--hdud-tone-accent-text)",
     fontSize: 13,
     fontWeight: 900,
     textDecoration: "none",
@@ -614,7 +614,7 @@ const styles: Record<string, CSSProperties> = {
     width: 48,
     height: 48,
     borderRadius: 16,
-    border: "1px solid #dbe3ee",
+    border: "1px solid var(--hdud-border)",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -622,12 +622,12 @@ const styles: Record<string, CSSProperties> = {
     fontSize: 16,
   },
   stateTitle: {
-    color: "#0f172a",
+    color: "var(--hdud-text)",
     fontSize: 15,
     fontWeight: 950,
   },
   stateDescription: {
-    color: "#64748b",
+    color: "var(--hdud-muted)",
     fontSize: 13,
     fontWeight: 750,
     maxWidth: 360,
@@ -637,7 +637,7 @@ const styles: Record<string, CSSProperties> = {
 	  display: "flex",
 	  alignItems: "center",
 	  gap: 6,
-	  color: "#64748b",
+	  color: "var(--hdud-muted)",
 	  fontSize: 12,
 	  fontWeight: 750,
 	  lineHeight: 1.25,

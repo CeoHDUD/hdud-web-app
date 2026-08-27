@@ -1,0 +1,12 @@
+.hdud-editorial-canvas{width:100%;max-width:var(--hdud-reading-width,760px);margin:0 auto;padding:var(--hdud-space-8,32px);border:1px solid var(--hdud-border-subtle,#eadfcd);border-radius:var(--hdud-radius-xl,28px);background:var(--hdud-surface,#fffdf8);box-shadow:var(--hdud-shadow-soft,0 18px 60px rgba(46,33,18,.08));color:var(--hdud-text,#172033)}
+.hdud-editorial-canvas--manuscript{padding:var(--hdud-space-10,40px);background:var(--hdud-paper,#fffaf1)}
+.hdud-editorial-canvas--quiet{box-shadow:none;background:transparent;border-color:transparent}
+.hdud-editorial-canvas__header{margin-bottom:var(--hdud-space-7,28px)}
+.hdud-editorial-canvas__eyebrow{font-size:var(--hdud-text-meta,13px);font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--hdud-text-muted,#6f7480);margin-bottom:var(--hdud-space-3,12px)}
+.hdud-editorial-canvas__title{font-family:var(--hdud-font-display,Georgia,serif);font-size:var(--hdud-text-hero,36px);line-height:1.12;margin:0;color:var(--hdud-text-strong,#111827)}
+.hdud-editorial-canvas__body{font-family:var(--hdud-font-body,Georgia,serif);font-size:var(--hdud-text-body,19px);line-height:1.75}
+.hdud-editorial-canvas__body p{margin:0 0 var(--hdud-space-6,24px)}
+.hdud-editorial-canvas__body blockquote{margin:var(--hdud-space-8,32px) 0;padding-left:var(--hdud-space-6,24px);border-left:3px solid var(--hdud-accent,#c69a45);font-style:italic;color:var(--hdud-text-soft,#3b4252)}
+.hdud-editorial-canvas__body img{max-width:100%;height:auto;border-radius:var(--hdud-radius-lg,20px);display:block;margin:var(--hdud-space-7,28px) auto}
+.hdud-editorial-canvas__footer{margin-top:var(--hdud-space-8,32px);padding-top:var(--hdud-space-5,20px);border-top:1px solid var(--hdud-border-subtle,#eadfcd);font-size:var(--hdud-text-caption,15px);color:var(--hdud-text-muted,#6f7480)}
+@media(max-width:768px){.hdud-editorial-canvas{padding:var(--hdud-space-6,24px);border-radius:var(--hdud-radius-lg,20px)}.hdud-editorial-canvas__title{font-size:30px}.hdud-editorial-canvas__body{font-size:18px}}

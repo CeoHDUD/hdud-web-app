@@ -2,15 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { useUsage } from "../hooks/useUsage";
-import QuotaModal from "../components/quota/QuotaModal";
+import EnforcementLimitModal, { type EnforcementLimitKind } from "../components/quota/EnforcementLimitModal";
 import {
   handleQuotaIfAny,
-  quotaErrorToModalPayload,
   quotaPayloadToUserMessage,
-  validateQuotaBeforeUpload,
   type QuotaModalType,
 } from "../lib/quotaInterceptor";
+import MemoryEditorialReviewPanel from "../components/memory-editorial/MemoryEditorialReviewPanel";
 
 type Props = { token?: string | null; onLogout?: () => void };
 
@@ -79,8 +77,167 @@ type MemoryAudioItem = {
   updated_at?: string | null;
 };
 
+type MemoryEditorialChange = {
+  type?: string | null;
+  category?: string | null;
+  title?: string | null;
+  before?: string | null;
+  after?: string | null;
+  rationale?: string | null;
+  impact?: string | null;
+  confidence?: number | null;
+};
+
+type MemoryEditorialSuggestion = {
+  ok?: boolean;
+  memory_id?: number;
+  proposal_id?: number;
+  ai_usage_id?: number | null;
+  ai_usage_ids?: number[];
+  prompt_version?: string | null;
+  original?: {
+    title?: string | null;
+    content?: string | null;
+  };
+  suggestion?: {
+    title?: string | null;
+    content?: string | null;
+  };
+  editorial?: {
+    model?: string | null;
+    prompt_version?: string | null;
+    voice_preserved?: boolean;
+    voice_profile_used?: boolean;
+    emotional_intensity?: number | null;
+    changes_summary?: string[];
+    editorial_changes?: MemoryEditorialChange[];
+    source_policy?: string | null;
+  };
+};
+
+type MemoryProvenance = {
+  ok?: boolean;
+  memory_id?: number;
+  memory_version_id?: number;
+  version_number?: number;
+  version_origin_code?: string | null;
+  source_proposal_id?: number | null;
+  provenance_granularity?: string | null;
+  has_ai_provenance?: boolean;
+  segments?: Array<{
+    segment_id?: number | null;
+    segment_order?: number | null;
+    start?: number | null;
+    end?: number | null;
+    origin?: "AUTHOR_SOURCE" | "AI_GENERATED" | "AUTHOR_EDIT" | string;
+    source_proposal_id?: number | null;
+    text?: string | null;
+  }>;
+};
+
+
+type TaxonomyItem = {
+  code: string;
+  label: string;
+  description?: string | null;
+  locale?: string | null;
+  sort_order?: number | null;
+};
+
+type MeiTaxonomy = {
+  life_periods?: TaxonomyItem[];
+  editorial_contexts?: TaxonomyItem[];
+  narrative_roles?: TaxonomyItem[];
+  editorial_certainty?: TaxonomyItem[];
+  domains?: Record<string, TaxonomyItem[]>;
+};
+
+
+function normalizeMeiTaxonomyPayload(payload: any): MeiTaxonomy {
+  const domains = payload?.domains && typeof payload.domains === "object"
+    ? payload.domains as Record<string, unknown>
+    : {};
+  const domainEntries = Object.entries(domains);
+
+  const domainItems = (aliases: string[]) => {
+    for (const [key, value] of domainEntries) {
+      const normalizedKey = String(key || "").trim().toUpperCase();
+      if (aliases.includes(normalizedKey) && Array.isArray(value)) return value as TaxonomyItem[];
+    }
+    return [] as TaxonomyItem[];
+  };
+
+  const rows = Array.isArray(payload?.items)
+    ? payload.items
+    : Array.isArray(payload?.taxonomy)
+      ? payload.taxonomy
+      : [];
+
+  const rowItems = (aliases: string[]) => rows.filter((row: any) => {
+    const domain = String(
+      row?.domain ?? row?.domain_code ?? row?.taxonomy_domain ?? row?.type ?? ""
+    ).trim().toUpperCase();
+    return aliases.includes(domain);
+  });
+
+  const normalizeItems = (items: any[]) => items
+    .filter((item) => item && String(item?.code ?? item?.value ?? "").trim())
+    .map((item) => ({
+      code: String(item?.code ?? item?.value ?? "").trim(),
+      label: String(item?.label ?? item?.name ?? item?.translation ?? item?.code ?? item?.value ?? "").trim(),
+      description: item?.description == null ? null : String(item.description),
+      locale: item?.locale == null ? null : String(item.locale),
+      sort_order: Number(item?.sort_order ?? item?.order ?? 0),
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label, "pt-BR", { sensitivity: "base" }) || a.code.localeCompare(b.code, "pt-BR", { sensitivity: "base" }));
+
+  const pick = (direct: any, domainAliases: string[], rowAliases: string[]) => {
+    const source = Array.isArray(direct) && direct.length
+      ? direct
+      : domainItems(domainAliases);
+    return normalizeItems(source.length ? source : rowItems(rowAliases));
+  };
+
+  return {
+    life_periods: pick(payload?.life_periods, ["LIFE_PERIOD", "LIFE_PERIODS", "PERIODO_VIDA"], ["LIFE_PERIOD", "LIFE_PERIODS", "PERIODO_VIDA"]),
+    editorial_contexts: pick(payload?.editorial_contexts, ["EDITORIAL_CONTEXT", "EDITORIAL_CONTEXTS", "CONTEXT"], ["EDITORIAL_CONTEXT", "EDITORIAL_CONTEXTS", "CONTEXT"]),
+    narrative_roles: pick(payload?.narrative_roles, ["NARRATIVE_ROLE", "NARRATIVE_ROLES", "ROLE"], ["NARRATIVE_ROLE", "NARRATIVE_ROLES", "ROLE"]),
+    editorial_certainty: pick(payload?.editorial_certainty, ["CERTAINTY", "EDITORIAL_CERTAINTY"], ["CERTAINTY", "EDITORIAL_CERTAINTY"]),
+    domains: payload?.domains || {},
+  };
+}
+
+type MemoryNarrativeIntelligence = {
+  memory_id?: number;
+  author_id?: number;
+  version_number?: number;
+  life_period_code?: string | null;
+  life_period?: string | null;
+  narrative_arc_code?: string | null;
+  narrative_arc?: string | null;
+  context_code?: string | null;
+  editorial_context?: string | null;
+  narrative_role_code?: string | null;
+  narrative_role?: string | null;
+  historical_importance?: number | string | null;
+  narrative_importance?: number | string | null;
+  emotional_intensity?: number | string | null;
+  emotional_valence?: number | string | null;
+  canonical_story_key?: string | null;
+  canonical_story_title?: string | null;
+  editorial_notes?: string | null;
+  ai_confidence?: number | string | null;
+  editorial_certainty?: string | null;
+  interpretation_source?: string | null;
+  classification_version?: string | null;
+  updated_at?: string | null;
+};
+
 const API_BASE = "/api";
-const REQ_TIMEOUT_MS = 20000;
+const DEFAULT_LOCALE = "pt-BR";
+const REQ_TIMEOUT_MS = 120000;
+const EDITORIAL_MARK_RED = "#b91c1c";
+const EDITORIAL_MARK_RED_SOFT = "rgba(185,28,28,0.075)";
 
 const LIFE_PHASES = [
   { value: "", label: "— (sem fase)" },
@@ -236,6 +393,14 @@ function normalizeAudioStatus(v?: string | null) {
   return s;
 }
 
+function isAudioProcessingStale(item?: MemoryAudioItem | null, maxAgeMs = 15 * 60 * 1000) {
+  if (!item || normalizeAudioStatus(item.transcription_status) !== "processing") return false;
+  const raw = item.updated_at || item.created_at;
+  if (!raw) return false;
+  const at = new Date(raw).getTime();
+  return Number.isFinite(at) && Date.now() - at > maxAgeMs;
+}
+
 function audioStatusLabel(v?: string | null) {
   const s = normalizeAudioStatus(v);
   if (s === "pending") return "Pendente";
@@ -386,11 +551,130 @@ function truncateText(v?: string | null, max = 180) {
   return `${s.slice(0, max - 3).trim()}...`;
 }
 
+function editorialTextareaRows(v?: string | null) {
+  const raw = String(v || "");
+  const lineCount = Math.max(1, raw.split("\n").length);
+  const visualLines = Math.ceil(raw.length / 92);
+  return Math.max(8, Math.min(90, lineCount + visualLines + 3));
+}
+
+function normalizeEditorialChangeType(v?: string | null) {
+  const s = String(v || "").trim().toLowerCase();
+
+  if (s.includes("ortograf")) return "Ortografia";
+  if (s.includes("gram")) return "Gramática";
+  if (s.includes("pont")) return "Pontuação";
+  if (s.includes("flu")) return "Fluidez";
+  if (s.includes("clar")) return "Clareza";
+  if (s.includes("voz")) return "Voz do autor";
+  if (s.includes("estrut")) return "Estrutura";
+
+  return s ? s.charAt(0).toUpperCase() + s.slice(1) : "Curadoria";
+}
+
+function buildEditorialChangeCards(params: {
+  explicit?: MemoryEditorialChange[] | null;
+  summary?: string[] | null;
+  rows?: DiffRow[];
+}): MemoryEditorialChange[] {
+  const explicit = Array.isArray(params.explicit)
+    ? params.explicit.filter((x) => x && typeof x === "object")
+    : [];
+
+  if (explicit.length) {
+    return explicit.slice(0, 12).map((x, idx) => ({
+      type: x.type || x.category || "curadoria",
+      category: x.category || x.type || "curadoria",
+      title: x.title || normalizeEditorialChangeType(x.category || x.type || "curadoria"),
+      before: x.before || null,
+      after: x.after || null,
+      rationale: x.rationale || x.impact || null,
+      impact: x.impact || null,
+      confidence: x.confidence ?? null,
+    }));
+  }
+
+  const summary = Array.isArray(params.summary) ? params.summary.filter(Boolean) : [];
+  if (summary.length) {
+    return summary.slice(0, 12).map((x) => ({
+      type: "curadoria",
+      category: "curadoria",
+      title: String(x),
+      before: null,
+      after: null,
+      rationale: "Ajuste editorial sugerido preservando sentido, voz e verdade factual.",
+      impact: null,
+      confidence: null,
+    }));
+  }
+
+  const rows = Array.isArray(params.rows) ? params.rows : [];
+  const cards: MemoryEditorialChange[] = [];
+
+  for (let i = 0; i < rows.length && cards.length < 8; i++) {
+    const row = rows[i];
+    if (row?.t !== "del") continue;
+
+    const next = rows[i + 1];
+    if (next?.t !== "add") continue;
+
+    cards.push({
+      type: "reescrita",
+      category: "reescrita",
+      title: "Trecho refinado",
+      before: row.v,
+      after: next.v,
+      rationale: "Reescrita leve para melhorar leitura sem alterar o acontecimento narrado.",
+      impact: null,
+      confidence: null,
+    });
+  }
+
+  return cards;
+}
+
+function buildEditorialStats(params: {
+  cards?: MemoryEditorialChange[];
+  rows?: DiffRow[];
+}) {
+  const cards = Array.isArray(params.cards) ? params.cards : [];
+  const rows = Array.isArray(params.rows) ? params.rows : [];
+
+  const byType: Record<string, number> = {
+    Ortografia: 0,
+    Gramática: 0,
+    Pontuação: 0,
+    Clareza: 0,
+    Fluidez: 0,
+  };
+
+  for (const card of cards) {
+    const type = normalizeEditorialChangeType(card.category || card.type || card.title);
+    if (type in byType) {
+      byType[type] += 1;
+    }
+  }
+
+  const additions = rows.filter((row) => row?.t === "add" && String(row.v || "").trim()).length;
+  const removals = rows.filter((row) => row?.t === "del" && String(row.v || "").trim()).length;
+  const changedPairs = rows.filter((row, index) => row?.t === "del" && rows[index + 1]?.t === "add").length;
+
+  return {
+    orthography: byType.Ortografia,
+    grammar: byType.Gramática,
+    punctuation: byType.Pontuação,
+    clarity: byType.Clareza,
+    fluency: byType.Fluidez,
+    additions,
+    removals,
+    changedPairs,
+  };
+}
+
 export default function MemoryDetailPage(props: Props) {
   const { id } = useParams();
   const nav = useNavigate();
   const token = useMemo(() => props.token || getTokenFromStorage(), [props.token]);
-  const { data: usage, reload: reloadUsage } = useUsage(token);
 
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [errorDetail, setErrorDetail] = useState<string | null>(null);
@@ -398,6 +682,7 @@ export default function MemoryDetailPage(props: Props) {
 
   const [loadingPublication, setLoadingPublication] = useState(false);
   const [publicationError, setPublicationError] = useState<string | null>(null);
+  const [deletingMemory, setDeletingMemory] = useState(false);
   const [publication, setPublication] = useState<MemoryPublication | null>(null);
   const [publishingMemory, setPublishingMemory] = useState(false);
   const [unpublishingMemory, setUnpublishingMemory] = useState(false);
@@ -409,11 +694,36 @@ export default function MemoryDetailPage(props: Props) {
   const [editing, setEditing] = useState(false);
   const [draftTitle, setDraftTitle] = useState("");
   const [draftContent, setDraftContent] = useState("");
-  const [draftLifePhase, setDraftLifePhase] = useState<string>("");
+  const [draftLifePeriodCode, setDraftLifePeriodCode] = useState("");
+  const [draftContextCode, setDraftContextCode] = useState("");
+  const [draftNarrativeRoleCode, setDraftNarrativeRoleCode] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [errorEdit, setErrorEdit] = useState<string | null>(null);
   const [successEdit, setSuccessEdit] = useState<string | null>(null);
+
+  const [editorialLoading, setEditorialLoading] = useState(false);
+  const [editorialApplying, setEditorialApplying] = useState(false);
+  const [editorialSuggestion, setEditorialSuggestion] = useState<MemoryEditorialSuggestion | null>(null);
+  const [editorialDraftTitle, setEditorialDraftTitle] = useState("");
+  const [editorialDraftContent, setEditorialDraftContent] = useState("");
+  const [editorialError, setEditorialError] = useState<string | null>(null);
+  const [showEditorialDiff, setShowEditorialDiff] = useState(false);
+  const [showEditorialDetails, setShowEditorialDetails] = useState(false);
+  const [memoryProvenance, setMemoryProvenance] = useState<MemoryProvenance | null>(null);
+
+  const [narrativeIntelligenceLoading, setNarrativeIntelligenceLoading] = useState(false);
+  const [narrativeIntelligenceSaving, setNarrativeIntelligenceSaving] = useState(false);
+  const [narrativeIntelligenceError, setNarrativeIntelligenceError] = useState<string | null>(null);
+  const [narrativeIntelligenceSuccess, setNarrativeIntelligenceSuccess] = useState<string | null>(null);
+  const [narrativeIntelligence, setNarrativeIntelligence] = useState<MemoryNarrativeIntelligence | null>(null);
+  const [narrativeTaxonomy, setNarrativeTaxonomy] = useState<MeiTaxonomy | null>(null);
+  const [narrativeTaxonomyLoading, setNarrativeTaxonomyLoading] = useState(false);
+  const [ntgContextsLoading, setNtgContextsLoading] = useState(false);
+  const [ntgRolesLoading, setNtgRolesLoading] = useState(false);
+  const [ntgPathLoading, setNtgPathLoading] = useState(false);
+  const [ntgTaxonomyError, setNtgTaxonomyError] = useState<string | null>(null);
+  const [ntgPathStatus, setNtgPathStatus] = useState<"idle" | "valid" | "invalid">("idle");
 
   const [editPhotoFile, setEditPhotoFile] = useState<File | null>(null);
   const [editPhotoPreviewUrl, setEditPhotoPreviewUrl] = useState<string>("");
@@ -440,6 +750,8 @@ export default function MemoryDetailPage(props: Props) {
   const recordingMimeTypeRef = useRef<string>("audio/webm");
   const [uploadingAudio, setUploadingAudio] = useState(false);
   const [transcribingAudio, setTranscribingAudio] = useState(false);
+  const [transcriptionElapsedSeconds, setTranscriptionElapsedSeconds] = useState(0);
+  const transcriptionStartedAtRef = useRef<number | null>(null);
   const [validatingAudio, setValidatingAudio] = useState(false);
   const [refiningAudio, setRefiningAudio] = useState(false);
   const [applyingAudio, setApplyingAudio] = useState(false);
@@ -454,8 +766,11 @@ export default function MemoryDetailPage(props: Props) {
   const [quotaModalOpen, setQuotaModalOpen] = useState(false);
   const [quotaModalType, setQuotaModalType] = useState<QuotaModalType>(null);
   const [quotaModalDetail, setQuotaModalDetail] = useState<string | undefined>(undefined);
+  const [uploadLimitModalOpen, setUploadLimitModalOpen] = useState(false);
+  const [uploadLimitBytes, setUploadLimitBytes] = useState<number | null>(null);
 
   const [heroImageHover, setHeroImageHover] = useState(false);
+  const [memoryImageError, setMemoryImageError] = useState(false);
   const [isImageModalOpen, setIsImageModalOpen] = useState(false);
   const [viewportWidth, setViewportWidth] = useState<number>(() =>
     typeof window !== "undefined" ? window.innerWidth : 1440
@@ -494,6 +809,13 @@ export default function MemoryDetailPage(props: Props) {
     setQuotaModalOpen(false);
     setQuotaModalType(null);
     setQuotaModalDetail(undefined);
+    nav("/memories", { replace: true });
+  }
+
+  function quotaModalKind(): EnforcementLimitKind {
+    return quotaModalType === "PLAN_AUDIO_LIMIT_EXCEEDED"
+      ? "AUDIO_PER_FILE"
+      : "AUDIO_MONTHLY";
   }
 
   function openQuotaModal(type: Exclude<QuotaModalType, null>, detail?: string) {
@@ -507,6 +829,37 @@ export default function MemoryDetailPage(props: Props) {
     setSuccessAudio(null);
     setErrorAudio(null);
     openQuotaModal(type, commercialDetail);
+  }
+
+  function showQuotaBlockFromError(err: any): boolean {
+    const payload = err?.payload || {};
+    const raw = `${payload?.reason_code || ""} ${payload?.code || ""} ${payload?.error_code || ""} ${payload?.type || ""} ${payload?.detail || ""} ${payload?.error || ""} ${err?.message || ""}`.toUpperCase();
+
+    if (
+      raw.includes("PLAN_AUDIO_LIMIT_EXCEEDED") ||
+      raw.includes("AUDIO_LIMIT") ||
+      raw.includes("LIMITE POR ÁUDIO") ||
+      raw.includes("LIMITE POR AUDIO") ||
+      raw.includes("POR GRAVAÇÃO") ||
+      raw.includes("POR GRAVACAO")
+    ) {
+      showQuotaBlock("PLAN_AUDIO_LIMIT_EXCEEDED", err?.message || payload?.detail || payload?.error);
+      return true;
+    }
+
+    if (
+      raw.includes("PLAN_MONTHLY_LIMIT_EXCEEDED") ||
+      raw.includes("PLAN_MONTHLY_QUOTA_EXCEEDED") ||
+      raw.includes("AUDIO_TRANSCRIPTION_SECONDS") ||
+      raw.includes("FRANQUIA MENSAL") ||
+      raw.includes("FRANQUIA DE ÁUDIO") ||
+      raw.includes("FRANQUIA DE AUDIO")
+    ) {
+      showQuotaBlock("PLAN_MONTHLY_LIMIT_EXCEEDED", err?.message || payload?.detail || payload?.error);
+      return true;
+    }
+
+    return false;
   }
 
   useEffect(() => {
@@ -643,7 +996,8 @@ export default function MemoryDetailPage(props: Props) {
   const textarea: CSSProperties = {
     ...input,
     minHeight: 180,
-    resize: "vertical",
+    resize: "none",
+    overflowY: "hidden",
     fontFamily: "inherit",
     lineHeight: 1.5,
   };
@@ -652,6 +1006,27 @@ export default function MemoryDetailPage(props: Props) {
     ...textarea,
     minHeight: 120,
   };
+
+  const autoGrowTextarea = useCallback((element: HTMLTextAreaElement | null) => {
+    if (!element) return;
+    element.style.height = "0px";
+    element.style.height = `${Math.max(element.scrollHeight, 120)}px`;
+  }, []);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const nodes = document.querySelectorAll<HTMLTextAreaElement>('textarea[data-hdud-autogrow="true"]');
+    nodes.forEach((node) => autoGrowTextarea(node));
+  }, [
+    autoGrowTextarea,
+    draftContent,
+    transcriptionRawDraft,
+    transcriptionValidatedDraft,
+    transcriptionRefinedDraft,
+    editing,
+    audioItems,
+    selectedAudioId,
+  ]);
 
   const editPhotoPreviewWrap: CSSProperties = {
     marginTop: 10,
@@ -946,6 +1321,232 @@ export default function MemoryDetailPage(props: Props) {
     return null;
   }
 
+
+
+
+  function normalizeNtgItems(payload: any): TaxonomyItem[] {
+    const candidates = [
+      payload?.items,
+      payload?.data,
+      payload?.life_periods,
+      payload?.contexts,
+      payload?.editorial_contexts,
+      payload?.roles,
+      payload?.narrative_roles,
+      payload?.result,
+      payload,
+    ];
+    const source = candidates.find((value) => Array.isArray(value)) || [];
+    return (source as any[])
+      .filter((item) => item && String(item?.code ?? item?.value ?? item?.taxonomy_code ?? "").trim())
+      .map((item) => ({
+        code: String(item?.code ?? item?.value ?? item?.taxonomy_code ?? "").trim(),
+        label: String(item?.label ?? item?.name ?? item?.translation ?? item?.title ?? item?.code ?? "").trim(),
+        description: item?.description == null ? null : String(item.description),
+        locale: item?.locale == null ? null : String(item.locale),
+        sort_order: Number(item?.sort_order ?? item?.order ?? item?.sequence ?? 999),
+      }))
+      .sort((a, b) => a.label.localeCompare(b.label, "pt-BR", { sensitivity: "base" }) || a.code.localeCompare(b.code, "pt-BR", { sensitivity: "base" }));
+  }
+
+  function ntgCacheKey(scope: string, ...parts: string[]) {
+    return `hdud_ntg_v2:${DEFAULT_LOCALE}:${scope}:${parts.map((part) => String(part || "").trim().toUpperCase()).join(":")}`;
+  }
+
+  function readNtgCache(key: string): TaxonomyItem[] | null {
+    try {
+      const raw = sessionStorage.getItem(key);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed?.savedAt || Date.now() - Number(parsed.savedAt) > 10 * 60 * 1000) {
+        sessionStorage.removeItem(key);
+        return null;
+      }
+      return Array.isArray(parsed.items) ? parsed.items : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function writeNtgCache(key: string, items: TaxonomyItem[]) {
+    try {
+      sessionStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), items }));
+    } catch {}
+  }
+
+  const loadNtgLifePeriods = useCallback(async (force = false) => {
+    if (!token) return [] as TaxonomyItem[];
+    const key = ntgCacheKey("life-periods");
+    const cached = force ? null : readNtgCache(key);
+    setNarrativeTaxonomyLoading(true);
+    setNtgTaxonomyError(null);
+    try {
+      const items = cached ?? normalizeNtgItems(await apiGet(`/taxonomy/life-periods?locale=${encodeURIComponent(DEFAULT_LOCALE)}`));
+      if (!cached) writeNtgCache(key, items);
+      setNarrativeTaxonomy((prev) => ({ ...(prev || {}), life_periods: items }));
+      return items;
+    } catch (e: any) {
+      setNtgTaxonomyError(e?.message || "Não foi possível carregar os períodos da vida.");
+      setNarrativeTaxonomy((prev) => ({ ...(prev || {}), life_periods: [] }));
+      return [] as TaxonomyItem[];
+    } finally {
+      setNarrativeTaxonomyLoading(false);
+    }
+  }, [token]);
+
+  const loadNtgContexts = useCallback(async (lifePeriodCode: string, force = false) => {
+    const life = String(lifePeriodCode || "").trim();
+    if (!token || !life) {
+      setNarrativeTaxonomy((prev) => ({ ...(prev || {}), editorial_contexts: [], narrative_roles: [] }));
+      return [] as TaxonomyItem[];
+    }
+    const key = ntgCacheKey("contexts", life);
+    const cached = force ? null : readNtgCache(key);
+    setNtgContextsLoading(true);
+    setNtgTaxonomyError(null);
+    try {
+      const query = new URLSearchParams({ locale: DEFAULT_LOCALE, life_period_code: life });
+      const items = cached ?? normalizeNtgItems(await apiGet(`/taxonomy/contexts?${query.toString()}`));
+      if (!cached) writeNtgCache(key, items);
+      setNarrativeTaxonomy((prev) => ({ ...(prev || {}), editorial_contexts: items, narrative_roles: [] }));
+      return items;
+    } catch (e: any) {
+      setNtgTaxonomyError(e?.message || "Não foi possível carregar os contextos compatíveis.");
+      setNarrativeTaxonomy((prev) => ({ ...(prev || {}), editorial_contexts: [], narrative_roles: [] }));
+      return [] as TaxonomyItem[];
+    } finally {
+      setNtgContextsLoading(false);
+    }
+  }, [token]);
+
+  const loadNtgRoles = useCallback(async (lifePeriodCode: string, contextCode: string, force = false) => {
+    const life = String(lifePeriodCode || "").trim();
+    const context = String(contextCode || "").trim();
+    if (!token || !life || !context) {
+      setNarrativeTaxonomy((prev) => ({ ...(prev || {}), narrative_roles: [] }));
+      return [] as TaxonomyItem[];
+    }
+    const key = ntgCacheKey("roles", life, context);
+    const cached = force ? null : readNtgCache(key);
+    setNtgRolesLoading(true);
+    setNtgTaxonomyError(null);
+    try {
+      const query = new URLSearchParams({ locale: DEFAULT_LOCALE, life_period_code: life, context_code: context });
+      const items = cached ?? normalizeNtgItems(await apiGet(`/taxonomy/roles?${query.toString()}`));
+      if (!cached) writeNtgCache(key, items);
+      setNarrativeTaxonomy((prev) => ({ ...(prev || {}), narrative_roles: items }));
+      return items;
+    } catch (e: any) {
+      setNtgTaxonomyError(e?.message || "Não foi possível carregar os papéis narrativos compatíveis.");
+      setNarrativeTaxonomy((prev) => ({ ...(prev || {}), narrative_roles: [] }));
+      return [] as TaxonomyItem[];
+    } finally {
+      setNtgRolesLoading(false);
+    }
+  }, [token]);
+
+  const validateNtgPath = useCallback(async (lifePeriodCode: string, contextCode: string, roleCode: string) => {
+    const life = String(lifePeriodCode || "").trim();
+    const context = String(contextCode || "").trim();
+    const role = String(roleCode || "").trim();
+    if (!life || !context || !role) {
+      setNtgPathStatus("idle");
+      return true;
+    }
+    setNtgPathLoading(true);
+    try {
+      const query = new URLSearchParams({ locale: DEFAULT_LOCALE, life_period_code: life, context_code: context, narrative_role_code: role });
+      const payload = await apiGet(`/taxonomy/path?${query.toString()}`);
+      const result = payload?.data ?? payload?.path ?? payload;
+      const explicit =
+        result?.valid ??
+        result?.is_valid ??
+        result?.found ??
+        result?.compatible ??
+        payload?.valid ??
+        payload?.is_valid ??
+        payload?.found ??
+        payload?.compatible;
+      const valid = explicit === undefined
+        ? payload?.ok === true && result != null
+        : Boolean(explicit);
+      setNtgPathStatus(valid ? "valid" : "invalid");
+      return valid;
+    } catch (e: any) {
+      setNtgPathStatus("invalid");
+      setNtgTaxonomyError(e?.message || "Não foi possível validar este caminho narrativo.");
+      return false;
+    } finally {
+      setNtgPathLoading(false);
+    }
+  }, [token]);
+
+  const loadNarrativeTaxonomy = loadNtgLifePeriods;
+
+  const loadNarrativeIntelligence = useCallback(async () => {
+    if (!memoryIdNum) return;
+    if (!token) {
+      setNarrativeIntelligenceError("Sessão expirada. Faça login novamente.");
+      hardLogout();
+      return;
+    }
+
+    setNarrativeIntelligenceLoading(true);
+    setNarrativeIntelligenceError(null);
+
+    try {
+      const payload = await apiGet(`/memories/${memoryIdNum}/editorial`);
+      setNarrativeIntelligence(payload?.editorial ?? payload ?? null);
+    } catch (e: any) {
+      if (e?.status === 401) {
+        setNarrativeIntelligenceError("Sessão expirada. Faça login novamente.");
+        hardLogout();
+      } else {
+        setNarrativeIntelligenceError(e?.message ?? "Erro ao carregar a Curadoria Editorial.");
+      }
+    } finally {
+      setNarrativeIntelligenceLoading(false);
+    }
+  }, [hardLogout, memoryIdNum, token]);
+
+  async function saveAuthorMetadata(memoryId: number) {
+    const body = {
+      life_period_code: draftLifePeriodCode || null,
+      change_reason: "Período da vida informado pelo autor",
+    };
+
+    const payload = await apiPut(`/memories/${memoryId}/editorial`, body);
+    setNarrativeIntelligence(payload?.editorial ?? payload ?? {
+      ...narrativeIntelligence,
+      ...body,
+    });
+  }
+
+  function openUploadLimitModal(payload: any) {
+    const rawLimit =
+      payload?.limit_or_quota_value ??
+      payload?.limit_value ??
+      payload?.quota_value ??
+      payload?.feature?.limit_or_quota_value ??
+      payload?.result?.limit_or_quota_value ??
+      null;
+    const parsedLimit = Number(rawLimit);
+    setUploadLimitBytes(Number.isFinite(parsedLimit) && parsedLimit > 0 ? parsedLimit : null);
+    setSuccessEdit(null);
+    setErrorEdit(null);
+    setUploadLimitModalOpen(true);
+  }
+
+  function isUploadLimitPayload(payload: any, status?: number) {
+    const featureCode = String(payload?.feature_code ?? payload?.feature?.code ?? "").toUpperCase();
+    const reasonCode = String(payload?.reason_code ?? payload?.code ?? "").toUpperCase();
+    return (
+      featureCode === "UPLOAD_MAX_BYTES" ||
+      reasonCode === "PLAN_LIMIT_EXCEEDED" ||
+      status === 413
+    );
+  }
+
   async function uploadMemoryPhoto(memoryId: number, file: File) {
     if (!token) {
       const err: any = new Error("Sessão expirada. Faça login novamente.");
@@ -966,6 +1567,14 @@ export default function MemoryDetailPage(props: Props) {
 
     const payload = await readJsonOrText(res);
     if (!res.ok) {
+      if (isUploadLimitPayload(payload, res.status)) {
+        openUploadLimitModal(payload);
+        const err: any = new Error(messageFromErrorPayload(payload) || "O arquivo excede o limite de upload do seu plano.");
+        err.status = res.status;
+        err.payload = payload;
+        err.uploadLimitHandled = true;
+        throw err;
+      }
       throw new Error(messageFromErrorPayload(payload) || `HTTP ${res.status}`);
     }
 
@@ -1244,6 +1853,17 @@ export default function MemoryDetailPage(props: Props) {
     }
   }, [hardLogout, memoryIdNum, token]);
 
+  const loadMemoryProvenance = useCallback(async () => {
+    if (!memoryIdNum || !token) return;
+    try {
+      const payload = await apiGet(`/memory/${memoryIdNum}/provenance`);
+      setMemoryProvenance(payload || null);
+    } catch (e: any) {
+      if (e?.status === 401) hardLogout();
+      setMemoryProvenance(null);
+    }
+  }, [hardLogout, memoryIdNum, token]);
+
   const loadPublication = useCallback(async () => {
     if (!memoryIdNum) return;
 
@@ -1442,7 +2062,7 @@ export default function MemoryDetailPage(props: Props) {
     [hardLogout, memoryIdNum, token]
   );
 
-  async function waitForTranscription(mediaId: number, attempts = 20, delayMs = 1500) {
+  async function waitForTranscription(mediaId: number, attempts = 240, delayMs = 2500) {
     const pollRunId = transcriptionPollRunRef.current + 1;
     transcriptionPollRunRef.current = pollRunId;
 
@@ -1469,12 +2089,10 @@ export default function MemoryDetailPage(props: Props) {
       setSelectedAudioId((prev) => (prev === item.media_id ? prev : item.media_id));
 
       const nextRaw = item.transcription_raw ?? "";
-      const nextValidated = item.transcription_validated ?? item.transcription_raw ?? "";
-      const nextRefined =
-        item.transcription_refined ??
-        item.transcription_validated ??
-        item.transcription_raw ??
-        "";
+      // Cada etapa editorial é independente. Uma nova transcrição não deve
+      // reaproveitar visualmente o bruto anterior como se já estivesse validado/refinado.
+      const nextValidated = item.transcription_validated ?? "";
+      const nextRefined = item.transcription_refined ?? "";
 
       setTranscriptionRawDraft((prev) => (prev === nextRaw ? prev : nextRaw));
       setTranscriptionValidatedDraft((prev) =>
@@ -1500,7 +2118,7 @@ export default function MemoryDetailPage(props: Props) {
       }
     }
 
-    setSuccessAudio("Transcrição em processamento. Atualize em alguns instantes.");
+    setSuccessAudio("A transcrição continua em processamento. Você pode permanecer nesta tela; o status será atualizado automaticamente.");
     return false;
   }
 
@@ -1510,7 +2128,18 @@ export default function MemoryDetailPage(props: Props) {
     setErrorEdit(null);
     setDraftTitle((memory.title ?? "") as string);
     setDraftContent(memory.content ?? "");
-    setDraftLifePhase((memory.lifePhase ?? "") as string);
+    const lifePeriodCode = String(narrativeIntelligence?.life_period_code || narrativeIntelligence?.life_period || "");
+    const contextCode = String(narrativeIntelligence?.context_code || narrativeIntelligence?.editorial_context || "");
+    const narrativeRoleCode = String(narrativeIntelligence?.narrative_role_code || narrativeIntelligence?.narrative_role || "");
+    setDraftLifePeriodCode(lifePeriodCode);
+    setDraftContextCode(contextCode);
+    setDraftNarrativeRoleCode(narrativeRoleCode);
+    setNtgPathStatus(narrativeRoleCode ? "valid" : "idle");
+    void (async () => {
+      await loadNtgLifePeriods();
+      if (lifePeriodCode) await loadNtgContexts(lifePeriodCode);
+      if (lifePeriodCode && contextCode) await loadNtgRoles(lifePeriodCode, contextCode);
+    })();
     setEditPhotoFile(null);
 
     if (editPhotoPreviewUrl.startsWith("blob:")) {
@@ -1527,7 +2156,9 @@ export default function MemoryDetailPage(props: Props) {
     setEditing(false);
     setDraftTitle("");
     setDraftContent("");
-    setDraftLifePhase("");
+    setDraftLifePeriodCode("");
+    setDraftContextCode("");
+    setDraftNarrativeRoleCode("");
     setEditPhotoFile(null);
 
     if (editPhotoPreviewUrl.startsWith("blob:")) {
@@ -1547,6 +2178,31 @@ export default function MemoryDetailPage(props: Props) {
     return audioItems.find((x) => x.media_id === selectedAudioId) || audioItems[0] || null;
   }, [audioItems, selectedAudioId]);
 
+  useEffect(() => {
+    const selectedStatus = normalizeAudioStatus(selectedAudio?.transcription_status);
+    const active = transcribingAudio || selectedStatus === "processing";
+
+    if (!active) {
+      transcriptionStartedAtRef.current = null;
+      setTranscriptionElapsedSeconds(0);
+      return;
+    }
+
+    if (transcriptionStartedAtRef.current == null) {
+      transcriptionStartedAtRef.current = Date.now();
+      setTranscriptionElapsedSeconds(0);
+    }
+
+    const tick = () => {
+      const startedAt = transcriptionStartedAtRef.current ?? Date.now();
+      setTranscriptionElapsedSeconds(Math.max(0, Math.floor((Date.now() - startedAt) / 1000)));
+    };
+
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [transcribingAudio, selectedAudio?.media_id, selectedAudio?.transcription_status]);
+
   const selectedAudioAbsoluteUrl = useMemo(() => {
     const raw = selectedAudio?.audio_url || selectedAudio?.storage_path || null;
     const abs = toAbsoluteAssetUrl(raw);
@@ -1554,6 +2210,41 @@ export default function MemoryDetailPage(props: Props) {
     const seed = selectedAudio?.updated_at || selectedAudio?.created_at || String(selectedAudio?.media_id || "");
     return `${abs}${abs.includes("?") ? "&" : "?"}v=${encodeURIComponent(seed)}`;
   }, [selectedAudio]);
+
+  const selectedAudioStatus = normalizeAudioStatus(selectedAudio?.transcription_status);
+  const hasRawTranscription = !!transcriptionRawDraft.trim();
+  const hasPersistedValidation =
+    !!String(selectedAudio?.transcription_validated || "").trim() ||
+    selectedAudioStatus === "validated" ||
+    selectedAudioStatus === "refined" ||
+    selectedAudioStatus === "approved";
+  const hasPersistedRefinement =
+    !!String(selectedAudio?.transcription_refined || "").trim() ||
+    selectedAudioStatus === "refined" ||
+    selectedAudioStatus === "approved";
+
+  // Mantém o frontend sincronizado imediatamente com a resposta autoritativa
+  // de cada etapa do pipeline de voz. O GET subsequente passa a ser apenas
+  // reconciliação defensiva, nunca requisito para a UI refletir a mudança.
+  const syncAudioMediaState = useCallback((media?: MemoryAudioItem | null) => {
+    if (!media?.media_id) return;
+
+    setAudioItems((prev) => {
+      const index = prev.findIndex((item) => Number(item.media_id) === Number(media.media_id));
+      if (index < 0) return [media, ...prev];
+
+      const next = [...prev];
+      next[index] = { ...next[index], ...media };
+      return next;
+    });
+
+    selectedAudioIdRef.current = Number(media.media_id);
+    setSelectedAudioId(Number(media.media_id));
+
+    setTranscriptionRawDraft(String(media.transcription_raw ?? ""));
+    setTranscriptionValidatedDraft(String(media.transcription_validated ?? ""));
+    setTranscriptionRefinedDraft(String(media.transcription_refined ?? ""));
+  }, []);
 
   const effectivePublication = useMemo<MemoryPublication>(() => {
     if (publication) return publication;
@@ -1638,7 +2329,7 @@ export default function MemoryDetailPage(props: Props) {
       ]);
 
       emitFeedRefreshSignal();
-      setSuccessEdit("Memória publicada com sucesso. Ela já pode aparecer no Dashboard.");
+      setSuccessEdit("Esta memória agora faz parte da sua história publicada.");
     } catch (e: any) {
       if (e?.status === 401) {
         setErrorEdit("Sessão expirada. Faça login novamente.");
@@ -1676,7 +2367,7 @@ export default function MemoryDetailPage(props: Props) {
       ]);
 
       emitFeedRefreshSignal();
-      setSuccessEdit("Memória despublicada com sucesso. Ela voltou para rascunho.");
+      setSuccessEdit("Memória recolhida para rascunho. Ela continua preservada e editável.");
     } catch (e: any) {
       if (e?.status === 401) {
         setErrorEdit("Sessão expirada. Faça login novamente.");
@@ -1708,13 +2399,10 @@ export default function MemoryDetailPage(props: Props) {
     }
 
     const titleTrim = (draftTitle ?? "").trim();
-    const phaseTrim = (draftLifePhase ?? "").trim();
-    const phaseValue = phaseTrim ? phaseTrim : null;
 
     const payload: any = {
       content: contentTrim,
       title: titleTrim ? titleTrim : null,
-      life_phase: phaseValue,
     };
 
     try {
@@ -1726,6 +2414,7 @@ export default function MemoryDetailPage(props: Props) {
     setSavingEdit(true);
     try {
       await apiPut(`/memory/${memoryIdNum}`, payload, ctrl.signal);
+      await saveAuthorMetadata(memoryIdNum);
 
       if (editPhotoFile) {
         setUploadingPhoto(true);
@@ -1734,6 +2423,7 @@ export default function MemoryDetailPage(props: Props) {
 
       await loadDetail();
       await loadVersions();
+      await loadMemoryProvenance();
       await loadPublication();
 
       setEditing(false);
@@ -1751,7 +2441,9 @@ export default function MemoryDetailPage(props: Props) {
       );
     } catch (e: any) {
       if (isAbortError(e)) return;
-      if (e?.status === 401) {
+      if (e?.uploadLimitHandled) {
+        // O modal comercial já comunica o bloqueio; não duplicar com alerta tímido na página.
+      } else if (e?.status === 401) {
         setErrorEdit("Sessão expirada. Faça login novamente.");
         hardLogout();
       } else {
@@ -1760,6 +2452,141 @@ export default function MemoryDetailPage(props: Props) {
     } finally {
       setSavingEdit(false);
       setUploadingPhoto(false);
+    }
+  }
+
+  async function generateEditorialSuggestion() {
+    if (!memoryIdNum) return;
+    if (!canEdit) return;
+
+    const sourceTitle = String(memory?.title ?? "").trim();
+    const sourceContent = String(memory?.content ?? "").trim();
+
+    if (!sourceContent) {
+      setEditorialError("A memória precisa ter conteúdo para gerar sugestão editorial.");
+      return;
+    }
+
+    setEditorialLoading(true);
+    setEditorialError(null);
+    setSuccessEdit(null);
+    setErrorEdit(null);
+    setShowEditorialDiff(true);
+
+    try {
+      const payload = await apiPost(`/memory/${memoryIdNum}/editorial-suggestion`, {
+        title: sourceTitle || null,
+        content: sourceContent,
+      });
+
+      const suggestionTitle = String(payload?.suggestion?.title ?? sourceTitle ?? "");
+      const suggestionContent = String(payload?.suggestion?.content ?? sourceContent ?? "");
+
+      setEditorialSuggestion(payload || null);
+      setEditorialDraftTitle(suggestionTitle);
+      setEditorialDraftContent(suggestionContent);
+      setSuccessEdit("A sala editorial preparou uma sugestão. Revise com calma antes de aplicar.");
+    } catch (e: any) {
+      if (e?.status === 401) {
+        setEditorialError("Sessão expirada. Faça login novamente.");
+        hardLogout();
+      } else {
+        setEditorialError(e?.message ?? "Erro ao gerar sugestão editorial.");
+      }
+    } finally {
+      setEditorialLoading(false);
+    }
+  }
+
+  async function applyEditorialSuggestion() {
+    if (!memoryIdNum) return;
+    if (!canEdit) return;
+    if (!editorialSuggestion) return;
+
+    const content = editorialDraftContent.trim();
+    if (!content) {
+      setEditorialError("A sugestão editorial precisa ter conteúdo antes de aplicar.");
+      return;
+    }
+
+    const ok = window.confirm(
+      "Aplicar esta sugestão editorial?\n\nIsso criará uma NOVA versão da memória."
+    );
+    if (!ok) return;
+
+    setEditorialApplying(true);
+    setEditorialError(null);
+    setSuccessEdit(null);
+    setErrorEdit(null);
+
+    try {
+      const proposalId = Number(editorialSuggestion?.proposal_id);
+      if (!Number.isFinite(proposalId) || proposalId <= 0) {
+        throw new Error("Proposta editorial sem identificador de proveniência.");
+      }
+
+      await apiPost(`/memory/${memoryIdNum}/editorial-apply`, {
+        proposal_id: proposalId,
+        title: editorialDraftTitle.trim() || null,
+        content,
+      });
+
+      await loadDetail();
+      await loadVersions();
+      await loadMemoryProvenance();
+      await loadPublication();
+
+      setEditorialSuggestion(null);
+      setEditorialDraftTitle("");
+      setEditorialDraftContent("");
+      setShowEditorialDiff(false);
+      setShowEditorialDetails(false);
+      setSuccessEdit("Curadoria aplicada — uma nova versão da memória foi preservada.");
+    } catch (e: any) {
+      if (e?.status === 401) {
+        setEditorialError("Sessão expirada. Faça login novamente.");
+        hardLogout();
+      } else {
+        setEditorialError(e?.message ?? "Erro ao aplicar sugestão editorial.");
+      }
+    } finally {
+      setEditorialApplying(false);
+    }
+  }
+
+  async function refuseEditorialSuggestion() {
+    if (!memoryIdNum || !editorialSuggestion) return;
+
+    const proposalId = Number(editorialSuggestion?.proposal_id);
+    if (!Number.isFinite(proposalId) || proposalId <= 0) {
+      setEditorialError("Proposta editorial sem identificador de proveniência.");
+      return;
+    }
+
+    setEditorialApplying(true);
+    setEditorialError(null);
+    setSuccessEdit(null);
+
+    try {
+      await apiPost(`/memory/${memoryIdNum}/editorial-reject`, {
+        proposal_id: proposalId,
+      });
+
+      setEditorialSuggestion(null);
+      setEditorialDraftTitle("");
+      setEditorialDraftContent("");
+      setShowEditorialDiff(false);
+      setShowEditorialDetails(false);
+      setSuccessEdit("Sugestão editorial recusada. O original foi mantido e a decisão ficou registrada.");
+    } catch (e: any) {
+      if (e?.status === 401) {
+        setEditorialError("Sessão expirada. Faça login novamente.");
+        hardLogout();
+      } else {
+        setEditorialError(e?.message ?? "Erro ao rejeitar sugestão editorial.");
+      }
+    } finally {
+      setEditorialApplying(false);
     }
   }
 
@@ -1794,6 +2621,7 @@ export default function MemoryDetailPage(props: Props) {
       await apiPut(`/memory/${memoryIdNum}`, payload, ctrl.signal);
       await loadDetail();
       await loadVersions();
+      await loadMemoryProvenance();
       await loadPublication();
       setSuccessEdit(`Rollback criado: nova versão baseada na v${v.version_number}.`);
     } catch (e: any) {
@@ -1857,20 +2685,6 @@ export default function MemoryDetailPage(props: Props) {
         return;
       }
 
-      const validation = validateQuotaBeforeUpload(usage, duration);
-
-      if (!validation.allowed) {
-        const modalPayload = quotaErrorToModalPayload(validation);
-
-        if (modalPayload.type) {
-          showQuotaBlock(modalPayload.type, modalPayload.detail);
-        } else {
-          setErrorAudio(validation.detail || validation.message);
-        }
-
-        return;
-      }
-
       const payload = await uploadMemoryAudio(memoryIdNum, audioUploadFile, duration);
       const media = unwrapAudioItem(payload);
 
@@ -1882,15 +2696,16 @@ export default function MemoryDetailPage(props: Props) {
       if (media?.media_id != null) {
         const mediaId = Number(media.media_id);
         setSelectedAudioId(mediaId);
-        setSuccessAudio("Áudio enviado e vinculado à memória. Transcrição em processamento...");
+        setSuccessAudio("Áudio enviado. Estamos transcrevendo sua memória agora.");
 
+        transcriptionStartedAtRef.current = Date.now();
+        setTranscriptionElapsedSeconds(0);
         setTranscribingAudio(true);
         try {
           await apiPost(`/memory/${memoryIdNum}/audio/${mediaId}/transcribe`, {
             audio_seconds: duration,
           });
-          await reloadUsage();
-          setSuccessAudio("Transcrição em processamento...");
+          setSuccessAudio("Transcrevendo sua memória. O status será atualizado automaticamente.");
           await waitForTranscription(mediaId);
         } finally {
           setTranscribingAudio(false);
@@ -1899,7 +2714,7 @@ export default function MemoryDetailPage(props: Props) {
         setSuccessAudio("Áudio enviado e vinculado à memória.");
       }
     } catch (e: any) {
-      if (e?.quotaHandled) {
+      if (e?.quotaHandled || showQuotaBlockFromError(e)) {
         return;
       }
 
@@ -1920,6 +2735,27 @@ export default function MemoryDetailPage(props: Props) {
     transcriptionPollRunRef.current += 1;
     setErrorAudio(null);
     setSuccessAudio(null);
+
+    // Retranscrever = iniciar uma NOVA tentativa de transcrição.
+    // A memória já aplicada/versionada permanece intacta, assim como o histórico
+    // de revisões no backend, mas o wizard atual deve nascer limpo.
+    setTranscriptionRawDraft("");
+    setTranscriptionValidatedDraft("");
+    setTranscriptionRefinedDraft("");
+
+    // Limpa também o estado local da mídia imediatamente para impedir que um
+    // render intermediário recoloque a tentativa anterior enquanto o novo job inicia.
+    syncAudioMediaState({
+      ...selectedAudio,
+      transcription_status: "processing",
+      transcription_raw: null,
+      transcription_validated: null,
+      transcription_refined: null,
+      updated_at: new Date().toISOString(),
+    });
+
+    transcriptionStartedAtRef.current = Date.now();
+    setTranscriptionElapsedSeconds(0);
     setTranscribingAudio(true);
 
     try {
@@ -1940,29 +2776,14 @@ export default function MemoryDetailPage(props: Props) {
         return;
       }
 
-      const validation = validateQuotaBeforeUpload(usage, audioSeconds);
-
-      if (!validation.allowed) {
-        const modalPayload = quotaErrorToModalPayload(validation);
-
-        if (modalPayload.type) {
-          showQuotaBlock(modalPayload.type, modalPayload.detail);
-        } else {
-          setErrorAudio(validation.detail || validation.message);
-        }
-
-        return;
-      }
-
       await apiPost(`/memory/${memoryIdNum}/audio/${selectedAudio.media_id}/transcribe`, {
         audio_seconds: audioSeconds,
       });
 
-      await reloadUsage();
-      setSuccessAudio("Transcrição em processamento...");
+      setSuccessAudio("Transcrevendo sua memória. O status será atualizado automaticamente.");
       await waitForTranscription(selectedAudio.media_id);
     } catch (e: any) {
-      if (e?.quotaHandled) {
+      if (e?.quotaHandled || showQuotaBlockFromError(e)) {
         return;
       }
 
@@ -1996,12 +2817,18 @@ export default function MemoryDetailPage(props: Props) {
     setValidatingAudio(true);
 
     try {
-      await apiPut(`/memory/${memoryIdNum}/audio/${selectedAudio.media_id}/validate`, {
+      const payload = await apiPut(`/memory/${memoryIdNum}/audio/${selectedAudio.media_id}/validate`, {
         transcription_validated: validated,
       });
 
+      const media = unwrapAudioItem(payload);
+      syncAudioMediaState(media);
       setSuccessAudio("Texto validado pelo autor.");
-      await loadAudio();
+
+      await loadAudio({
+        silent: true,
+        preserveSelectionId: selectedAudio.media_id,
+      });
     } catch (e: any) {
       if (e?.status === 401) {
         setErrorAudio("Sessão expirada. Faça login novamente.");
@@ -2033,12 +2860,13 @@ export default function MemoryDetailPage(props: Props) {
       });
 
       const media = unwrapAudioItem(payload);
-      if (media?.transcription_refined != null) {
-        setTranscriptionRefinedDraft(String(media.transcription_refined));
-      }
+      syncAudioMediaState(media);
 
       setSuccessAudio("Retoque editorial gerado.");
-      await loadAudio();
+      await loadAudio({
+        silent: true,
+        preserveSelectionId: selectedAudio.media_id,
+      });
     } catch (e: any) {
       if (e?.status === 401) {
         setErrorAudio("Sessão expirada. Faça login novamente.");
@@ -2066,16 +2894,70 @@ export default function MemoryDetailPage(props: Props) {
     setApplyingAudio(true);
 
     try {
-      await apiPost(`/memory/${memoryIdNum}/audio/${selectedAudio.media_id}/apply`, {
+      const payload = await apiPost(`/memory/${memoryIdNum}/audio/${selectedAudio.media_id}/apply`, {
         mode: applyMode,
       });
 
-      setSuccessAudio("Texto da memória narrada aprovado e aplicado.");
-      await loadDetail();
-      await loadVersions();
-      await loadAudio();
-      await loadPublication();
-      await reloadUsage();
+      const appliedMemory = unwrapMemory(payload?.memory ?? payload);
+      if (appliedMemory?.memory_id != null || appliedMemory?.id != null) {
+        const nextTitle = String(appliedMemory?.title ?? "");
+        const nextContent = String(appliedMemory?.content ?? "");
+
+        setMemory({
+          id: appliedMemory?.memory_id ?? appliedMemory?.id,
+          authorId: appliedMemory?.author_id ?? appliedMemory?.authorId,
+          chapterId: appliedMemory?.chapter_id ?? appliedMemory?.chapterId ?? null,
+          phaseId: appliedMemory?.phase_id ?? appliedMemory?.phaseId ?? null,
+          lifePhase: appliedMemory?.life_phase ?? appliedMemory?.lifePhase ?? null,
+          phaseName: appliedMemory?.phase_name ?? appliedMemory?.phaseName ?? null,
+          title: appliedMemory?.title ?? null,
+          content: nextContent,
+          createdAt: appliedMemory?.created_at ?? appliedMemory?.createdAt,
+          versionNumber: appliedMemory?.version_number ?? appliedMemory?.versionNumber,
+          isDeleted: appliedMemory?.is_deleted ?? appliedMemory?.isDeleted,
+          photoUrl: appliedMemory?.photo_url ?? appliedMemory?.photoUrl ?? null,
+          originType: appliedMemory?.origin_type ?? appliedMemory?.originType ?? null,
+          publicationStatus: appliedMemory?.publication_status ?? appliedMemory?.publicationStatus ?? null,
+          publishedAt: appliedMemory?.published_at ?? appliedMemory?.publishedAt ?? null,
+          publishedVersionNumber:
+            appliedMemory?.published_version_number ?? appliedMemory?.publishedVersionNumber ?? null,
+          meta: appliedMemory?.meta,
+          raw: appliedMemory,
+        });
+
+        // Se o autor aplicou o áudio enquanto a memória estava em modo de edição,
+        // o formulário ainda continha o draft anterior. Sincronizamos os drafts
+        // com a resposta autoritativa e encerramos a edição imediatamente.
+        setDraftTitle(nextTitle);
+        setDraftContent(nextContent);
+      }
+
+      const appliedMedia = unwrapAudioItem(payload);
+      syncAudioMediaState(appliedMedia);
+
+      // "Aplicar na memória" conclui o fluxo editorial. A tela precisa sair do
+      // formulário de edição sem depender de F5 para revelar a memória atualizada.
+      setEditing(false);
+      setErrorEdit(null);
+      setSuccessEdit("Memória atualizada a partir da sua narração.");
+      emitFeedRefreshSignal();
+
+      setSuccessAudio("Memória atualizada com sucesso.");
+      await Promise.all([
+        loadDetail(),
+        loadVersions(),
+        loadAudio({
+          silent: true,
+          preserveSelectionId: selectedAudio.media_id,
+        }),
+        loadPublication(),
+      ]);
+
+      // Ao finalizar, devolve o autor ao conteúdo já consolidado para que o
+      // resultado da aplicação seja percebido imediatamente.
+      window.requestAnimationFrame(() => {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
     } catch (e: any) {
       if (e?.status === 401) {
         setErrorAudio("Sessão expirada. Faça login novamente.");
@@ -2091,6 +2973,39 @@ export default function MemoryDetailPage(props: Props) {
   const canCompare = versions.length >= 1 && diffVA != null && diffVB != null;
   const diffRows: DiffRow[] =
     showDiff && canCompare ? diffLines(getVersionContent(diffVA), getVersionContent(diffVB)) : [];
+
+
+  const editorialDiffRows: DiffRow[] =
+    editorialSuggestion
+      ? diffLines(
+          String(editorialSuggestion.original?.content ?? memory?.content ?? ""),
+          editorialDraftContent
+        )
+      : [];
+
+  const editorialChangeCards = useMemo(() => {
+    return buildEditorialChangeCards({
+      explicit: editorialSuggestion?.editorial?.editorial_changes,
+      summary: editorialSuggestion?.editorial?.changes_summary,
+      rows: editorialDiffRows,
+    });
+  }, [editorialSuggestion, editorialDiffRows]);
+
+  const editorialStats = useMemo(() => {
+    return buildEditorialStats({
+      cards: editorialChangeCards,
+      rows: editorialDiffRows,
+    });
+  }, [editorialChangeCards, editorialDiffRows]);
+
+  const visibleEditorialDiffRows = useMemo(() => {
+    return editorialDiffRows
+      .filter((row) => row?.t !== "eq" && String(row.v || "").trim())
+      .slice(0, 36);
+  }, [editorialDiffRows]);
+
+  const originalContentPreview = String(editorialSuggestion?.original?.content || memory?.content || "").trim();
+  const refinedContentPreview = String(editorialDraftContent || "").trim();
 
   const memoryImageVersionSeed = useMemo(() => {
     return (
@@ -2113,31 +3028,50 @@ export default function MemoryDetailPage(props: Props) {
     const explicit = memory?.photoUrl ?? memory?.raw?.photo_url ?? null;
     const explicitAbsolute = toAbsoluteAssetUrl(explicit);
 
-    if (explicitAbsolute) return explicitAbsolute;
-
-    const authorId = memory?.authorId ?? memory?.raw?.author_id ?? null;
-    const memoryId = memory?.id ?? memory?.raw?.memory_id ?? memoryIdNum ?? null;
-
-    if (authorId != null && memoryId != null) {
-      return `${getApiBaseUrlAbsolute()}/cdn/memories/${authorId}/${memoryId}`;
-    }
-
-    return "";
-  }, [memory, memoryIdNum]);
+    // Mesma regra do Feed: se a memória não trouxe imagem explícita,
+    // não criamos placeholder nem buscamos fallback visual.
+    // A página viva fica texto puro, sem coluna, sem cinza e sem moldura vazia.
+    return explicitAbsolute || "";
+  }, [memory]);
 
   /*
-    HDUD MEDIA CONTRACT v3 — LinkedIn-level
-    - Detalhe/hero usa FEED: mesma variante editorial do feed, mantendo a mesma linguagem visual.
+    HDUD MEDIA CONTRACT v4 — Memory Go Live
+    - Memória aberta usa ORIGINAL: preserva a imagem completa do autor.
     - Zoom/modal usa ORIGINAL: preserva a imagem completa para inspeção.
-    - O frontend não reprocessa upload, não força canvas 4:3 e não cria moldura dupla.
+    - Feed/Dashboard continuam usando a variante FEED oficial de distribuição.
   */
   const memoryPhotoSrc = useMemo(() => {
-    return buildMemoryImageVariantUrl(memoryPhotoBaseUrl, "feed", memoryImageVersionSeed);
+    return buildMemoryImageVariantUrl(memoryPhotoBaseUrl, "original", memoryImageVersionSeed);
   }, [memoryImageVersionSeed, memoryPhotoBaseUrl]);
 
   const memoryPhotoOriginalSrc = useMemo(() => {
     return buildMemoryImageVariantUrl(memoryPhotoBaseUrl, "original", memoryImageVersionSeed);
   }, [memoryImageVersionSeed, memoryPhotoBaseUrl]);
+
+  useEffect(() => {
+    setMemoryImageError(false);
+  }, [memoryPhotoSrc]);
+
+  const hasStoryImage = !!memoryPhotoSrc && !memoryImageError;
+
+  // HDUD editorial layout: imagem + texto lateral permanece como identidade principal.
+  // Para memórias curtas, evitamos a coluna lateral vazia usando imagem acima + texto abaixo,
+  // em coerência com Feed/Dashboard.
+  const isShortMemoryStackedLayout = useMemo(() => {
+    const content = String(memory?.content || "").replace(/\s+/g, " ").trim();
+    return hasStoryImage && !isMobileLayout && content.length > 0 && content.length <= 390;
+  }, [hasStoryImage, isMobileLayout, memory?.content]);
+
+  const storyParagraphs = useMemo(() => {
+    const raw = String(memory?.content || "").trim();
+    if (!raw) return [] as string[];
+
+    return raw
+      .replace(/\r\n/g, "\n")
+      .split(/\n{2,}/g)
+      .map((part) => part.trim())
+      .filter(Boolean);
+  }, [memory?.content]);
 
   useEffect(() => {
     if (!selectedAudio) {
@@ -2148,15 +3082,11 @@ export default function MemoryDetailPage(props: Props) {
     }
 
     setTranscriptionRawDraft(selectedAudio.transcription_raw ?? "");
-    setTranscriptionValidatedDraft(
-      selectedAudio.transcription_validated ?? selectedAudio.transcription_raw ?? ""
-    );
-    setTranscriptionRefinedDraft(
-      selectedAudio.transcription_refined ??
-        selectedAudio.transcription_validated ??
-        selectedAudio.transcription_raw ??
-        ""
-    );
+    // Não promover automaticamente a transcrição bruta para os estágios
+    // "validado" e "editorial". Esses campos só exibem o que foi realmente
+    // persistido em cada etapa pelo autor/pipeline editorial.
+    setTranscriptionValidatedDraft(selectedAudio.transcription_validated ?? "");
+    setTranscriptionRefinedDraft(selectedAudio.transcription_refined ?? "");
   }, [
     selectedAudio?.media_id,
     selectedAudio?.updated_at,
@@ -2188,7 +3118,10 @@ export default function MemoryDetailPage(props: Props) {
     void loadDetail();
     void loadPublication();
     void loadVersions();
+    void loadMemoryProvenance();
     void loadAudio();
+    void loadNarrativeTaxonomy();
+    void loadNarrativeIntelligence();
 
     return () => {
       transcriptionPollRunRef.current += 1;
@@ -2200,7 +3133,7 @@ export default function MemoryDetailPage(props: Props) {
         audioAbortRef.current?.abort();
       } catch {}
     };
-  }, [memoryIdNum, token, hardLogout, loadDetail, loadPublication, loadVersions, loadAudio]);
+  }, [memoryIdNum, token, hardLogout, loadDetail, loadPublication, loadVersions, loadAudio, loadNarrativeIntelligence, loadNarrativeTaxonomy]);
 
   const breadcrumbLabel = ((memory?.title ?? "") as string).trim()
     ? (memory!.title as string)
@@ -2247,16 +3180,140 @@ export default function MemoryDetailPage(props: Props) {
     };
   }, [heroBadgeBase, isPublished, t.border, t.okBg, t.okBorder, t.okText, t.surface2, t.text]);
 
+  async function deleteMemoryLifecycle() {
+    if (!memoryIdNum || deletingMemory) return;
+    const label = memory?.title || "esta memória";
+    if (!window.confirm(`Excluir “${label}”? Ela será retirada de Histórias, Capítulos, Feed e Dashboard, preservando o histórico de versões.`)) return;
+    setDeletingMemory(true);
+    try {
+      const tokenValue = token || getTokenFromStorage();
+      const response = await fetch(`/api/memories/${memoryIdNum}`, { method: "DELETE", headers: tokenValue ? { Authorization: `Bearer ${tokenValue}` } : {} });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(payload?.error || payload?.detail || "Não foi possível excluir a memória.");
+      nav("/memories", { replace: true });
+    } catch (error: any) {
+      setErrorDetail(error?.message || "Não foi possível excluir a memória.");
+    } finally { setDeletingMemory(false); }
+  }
+
   return (
     <div style={{ minHeight: "100vh", background: t.pageBg, color: t.text }}>
-      <QuotaModal
+      <EnforcementLimitModal
         open={quotaModalOpen}
-        type={quotaModalType}
+        kind={quotaModalKind()}
         detail={quotaModalDetail}
-        onClose={closeQuotaModal}
+        onAcknowledge={closeQuotaModal}
+        onViewPlan={() => nav("/plans")}
       />
 
-      {isImageModalOpen && memoryPhotoOriginalSrc ? (
+      {uploadLimitModalOpen ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Limite de upload"
+          onClick={() => setUploadLimitModalOpen(false)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 1200,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 24,
+            background: "rgba(20, 18, 15, 0.56)",
+            backdropFilter: "blur(3px)",
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: "min(730px, calc(100vw - 48px))",
+              borderRadius: 28,
+              padding: "38px 52px 36px",
+              background: "#fbf8f2",
+              border: "1px solid rgba(164, 112, 45, 0.24)",
+              boxShadow: "0 28px 90px rgba(16, 20, 31, 0.28)",
+              textAlign: "center",
+            }}
+          >
+            <div style={{
+              marginBottom: 14,
+              color: "#a96516",
+              fontSize: 13,
+              fontWeight: 800,
+              letterSpacing: "0.16em",
+              textTransform: "uppercase",
+            }}>
+              Limite de upload
+            </div>
+
+            <div style={{
+              color: "#0d1830",
+              fontFamily: "Georgia, 'Times New Roman', serif",
+              fontSize: "clamp(34px, 4vw, 52px)",
+              lineHeight: 1.02,
+              fontWeight: 700,
+              letterSpacing: "-0.035em",
+              margin: "0 auto 20px",
+              maxWidth: 640,
+            }}>
+              Este arquivo ultrapassa o limite do seu plano
+            </div>
+
+            <div style={{
+              color: "#667085",
+              fontFamily: "Georgia, 'Times New Roman', serif",
+              fontSize: 19,
+              lineHeight: 1.6,
+              maxWidth: 590,
+              margin: "0 auto 30px",
+            }}>
+              {uploadLimitBytes
+                ? `Seu plano permite arquivos de até ${Math.round(uploadLimitBytes / (1024 * 1024))} MB. Escolha um arquivo menor ou consulte os outros planos da HDUD.`
+                : "O arquivo escolhido é maior do que o permitido pelo seu plano. Escolha um arquivo menor ou consulte os outros planos da HDUD."}
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "center", gap: 12, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                onClick={() => { setUploadLimitModalOpen(false); nav("/plans"); }}
+                style={{
+                  minWidth: 156,
+                  height: 48,
+                  padding: "0 22px",
+                  borderRadius: 999,
+                  border: "1px solid rgba(13, 24, 48, 0.18)",
+                  background: "transparent",
+                  color: "#0d1830",
+                  fontWeight: 800,
+                  cursor: "pointer",
+                }}
+              >
+                Ver Plano & Uso
+              </button>
+              <button
+                type="button"
+                onClick={() => setUploadLimitModalOpen(false)}
+                style={{
+                  minWidth: 92,
+                  height: 48,
+                  padding: "0 24px",
+                  borderRadius: 999,
+                  border: 0,
+                  background: "#171816",
+                  color: "#ffffff",
+                  fontWeight: 800,
+                  cursor: "pointer",
+                }}
+              >
+                OK
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {isImageModalOpen && hasStoryImage && memoryPhotoOriginalSrc ? (
         <div
           role="dialog"
           aria-modal="true"
@@ -2301,7 +3358,8 @@ export default function MemoryDetailPage(props: Props) {
           <div
             onClick={(e) => e.stopPropagation()}
             style={{
-              width: "min(1200px, 100%)",
+              width: "fit-content",
+              maxWidth: "calc(100vw - 48px)",
               maxHeight: "calc(100vh - 48px)",
               display: "grid",
               gap: 14,
@@ -2311,9 +3369,11 @@ export default function MemoryDetailPage(props: Props) {
               style={{
                 borderRadius: 24,
                 overflow: "hidden",
-                background: "rgba(255,255,255,0.04)",
+                background: "rgba(255,255,255,0.06)",
                 border: "1px solid rgba(255,255,255,0.12)",
                 boxShadow: "0 30px 70px rgba(0,0,0,0.35)",
+                width: "fit-content",
+                maxWidth: "calc(100vw - 48px)",
               }}
             >
               <img
@@ -2353,8 +3413,8 @@ export default function MemoryDetailPage(props: Props) {
       <div
         style={{
           width: "100%",
-          maxWidth: "none",
-          margin: 0,
+          maxWidth: 1480,
+          margin: "0 auto",
           padding: isMobileLayout
             ? "16px 12px 24px"
             : isTabletLayout
@@ -2405,9 +3465,10 @@ export default function MemoryDetailPage(props: Props) {
           >
             {breadcrumbLabel}
           </span>
+          {memory && canEdit ? <button type="button" onClick={deleteMemoryLifecycle} disabled={deletingMemory} style={{ marginLeft: "auto", border: "1px solid rgba(155,48,40,.24)", background: "transparent", color: "#9b3028", borderRadius: 999, padding: "8px 13px", fontWeight: 900, cursor: deletingMemory ? "wait" : "pointer" }}>{deletingMemory ? "Excluindo…" : "Excluir memória"}</button> : null}
         </div>
 
-        {(loadingDetail || loadingVersions || loadingPublication) && <p style={{ color: t.text2 }}>Carregando...</p>}
+        {(loadingDetail || loadingVersions || loadingPublication) && <p style={{ color: t.text2, fontWeight: 800 }}>Preparando sua memória...</p>}
         {errorDetail && <p style={{ color: t.errText }}>{errorDetail}</p>}
         {!errorDetail && !loadingDetail && !memory && <p style={{ color: t.text2 }}>Memória não encontrada.</p>}
 
@@ -2418,124 +3479,29 @@ export default function MemoryDetailPage(props: Props) {
                 style={{
                   ...card,
                   marginTop: 8,
-                  border: `1px solid ${t.borderSoft}`,
-                  background: t.surface,
+                  border: "1px solid rgba(217, 188, 143, 0.28)",
+                  background:
+                    "linear-gradient(180deg, rgba(255,252,246,0.98), rgba(255,249,239,0.94))",
+                  boxShadow: "0 34px 90px rgba(120, 88, 42, 0.10)",
                 }}
               >
                 <div
                   style={{
+                    padding: isMobileLayout ? "20px 18px 20px" : "28px clamp(30px, 3.4vw, 46px) 24px",
                     display: "grid",
-                    gridTemplateColumns: isMobileLayout
-                      ? "1fr"
-                      : isTabletLayout
-                        ? "minmax(230px, 280px) minmax(0, 1fr)"
-                        : "minmax(240px, 300px) minmax(0, 1fr)",
-                    gap: 0,
+                    gap: isMobileLayout ? 14 : 18,
                   }}
                 >
                   <div
                     style={{
-                      position: "relative",
-                      minHeight: isMobileLayout ? "auto" : 420,
-                      background: `${t.heroGlow}, ${t.imageBackdrop}`,
-                      borderRight: isMobileLayout ? "none" : `1px solid ${t.borderSoft}`,
-                      borderBottom: isMobileLayout ? `1px solid ${t.borderSoft}` : "none",
-                      padding: isMobileLayout ? 12 : 14,
-                      boxSizing: "border-box",
                       display: "flex",
                       alignItems: "flex-start",
-                      justifyContent: "flex-start",
-                    }}
-                  >
-                    <button
-                      type="button"
-                      onMouseEnter={() => setHeroImageHover(true)}
-                      onMouseLeave={() => setHeroImageHover(false)}
-                      onFocus={() => setHeroImageHover(true)}
-                      onBlur={() => setHeroImageHover(false)}
-                      onClick={() => memoryPhotoSrc && setIsImageModalOpen(true)}
-                      disabled={!memoryPhotoSrc}
-                      style={{
-                        width: "100%",
-                        maxWidth: isMobileLayout ? "100%" : 286,
-                        aspectRatio: "4 / 5",
-                        height: "auto",
-                        minHeight: 0,
-                        border: "none",
-                        borderRadius: 20,
-                        background: "#f3f6fa",
-                        padding: 0,
-                        overflow: "hidden",
-                        position: "relative",
-                        cursor: memoryPhotoSrc ? "zoom-in" : "default",
-                        boxShadow: heroImageHover
-                          ? "0 24px 48px rgba(15,23,42,0.12)"
-                          : "0 14px 28px rgba(15,23,42,0.08)",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        transform: heroImageHover ? "translateY(-1px)" : "translateY(0)",
-                        transition: "transform 180ms ease, box-shadow 180ms ease",
-                      }}
-                      aria-label="Ampliar imagem da memória"
-                      title={memoryPhotoSrc ? "Clique para ampliar" : "Imagem indisponível"}
-                    >
-                      {memoryPhotoSrc ? (
-                        <img
-                          src={memoryPhotoSrc}
-                          alt={memory.title || `Memória ${String(memory.id ?? "")}`}
-                          style={{
-                            display: "block",
-                            width: "100%",
-                            height: "100%",
-                            objectFit: "cover",
-                            objectPosition: "center center",
-                            background: "transparent",
-                            transform: heroImageHover ? "scale(1.02)" : "scale(1)",
-                            transition: "transform 180ms ease",
-                          }}
-                        />
-                      ) : (
-                        <div
-                          style={{
-                            padding: 24,
-                            textAlign: "center",
-                            color: t.text2,
-                            display: "grid",
-                            gap: 8,
-                          }}
-                        >
-                          <div style={{ fontSize: 42 }}>🖼️</div>
-                          <strong style={{ color: t.text }}>Sem imagem</strong>
-                          <span style={{ fontSize: 13 }}>Adicione uma foto para dar mais presença visual a esta memória.</span>
-                        </div>
-                      )}
-                    </button>
-                  </div>
-
-                  <div
-                    style={{
-                      padding: isMobileLayout ? "18px 16px" : "24px 24px 20px",
-                      display: "grid",
+                      justifyContent: "space-between",
                       gap: 18,
-                      alignContent: "start",
-                      minWidth: 0,
+                      flexWrap: "wrap",
                     }}
                   >
-                    <div style={{ display: "grid", gap: 8 }}>
-                      <h1
-                        style={{
-                          margin: 0,
-                          fontSize: isMobileLayout ? "clamp(32px, 9vw, 42px)" : "clamp(44px, 4vw, 62px)",
-                          lineHeight: 0.98,
-                          fontWeight: 950,
-                          letterSpacing: "-0.03em",
-                          maxWidth: 860,
-                        }}
-                      >
-                        {memory.title || "(sem título)"}
-                      </h1>
-
+                    <div style={{ display: "grid", gap: 8, minWidth: 0, flex: "1 1 520px" }}>
                       <div
                         style={{
                           display: "flex",
@@ -2544,7 +3510,7 @@ export default function MemoryDetailPage(props: Props) {
                           alignItems: "center",
                           color: t.text2,
                           fontSize: 13,
-                          fontWeight: 800,
+                          fontWeight: 850,
                         }}
                       >
                         <span>Criada em {fmtDateTimeCompactPtBR(memory.createdAt)}</span>
@@ -2569,163 +3535,266 @@ export default function MemoryDetailPage(props: Props) {
                           </>
                         ) : null}
                       </div>
-                    </div>
 
-                    {canEdit && publicationError ? (
-                      <div
+                      <h1
                         style={{
-                          border: `1px solid ${t.errBorder}`,
-                          background: t.errBg,
-                          color: t.errText,
-                          borderRadius: 12,
-                          padding: "10px 12px",
-                          fontSize: 13,
-                          fontWeight: 700,
-                        }}
-                      >
-                        {publicationError}
-                      </div>
-                    ) : null}
-
-                    {canEdit && isDraft && pendingRequirements.length > 0 ? (
-                      <div
-                        style={{
-                          border: `1px solid ${t.border}`,
-                          background: t.surface2,
-                          borderRadius: 16,
-                          padding: "14px 16px",
-                          display: "grid",
-                          gap: 8,
-                        }}
-                      >
-                        <div style={{ fontSize: 12, fontWeight: 900, letterSpacing: "0.08em", color: t.text2, textTransform: "uppercase" }}>
-                          Pendências para publicar
-                        </div>
-                        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                          {pendingRequirements.map((code, idx) => (
-                            <span
-                              key={`${code}-${idx}`}
-                              style={{
-                                ...heroBadgeBase,
-                                background: t.errBg,
-                                border: `1px solid ${t.errBorder}`,
-                                color: t.errText,
-                              }}
-                            >
-                              {publicationRequirementLabel(code)}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    ) : null}
-
-                    <div
-                      style={{
-                        borderTop: `1px solid ${t.borderSoft}`,
-                        paddingTop: 16,
-                        display: "grid",
-                        gap: 10,
-                      }}
-                    >
-                      <div
-                        style={{
-                          fontSize: 11,
-                          fontWeight: 900,
-                          letterSpacing: "0.14em",
-                          color: t.text2,
-                          textTransform: "uppercase",
-                        }}
-                      >
-                        Conteúdo completo
-                      </div>
-
-                      <div
-                        style={{
-                          border: `1px solid ${t.borderSoft}`,
-                          borderRadius: 22,
-                          background: t.surface,
-                          padding: isMobileLayout ? "16px 16px" : "18px 20px",
-                          fontSize: 16,
-                          lineHeight: 1.78,
-                          whiteSpace: "pre-wrap",
+                          margin: 0,
                           color: t.text,
+                          fontFamily: 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
+                          fontSize: isMobileLayout ? "clamp(26px, 7vw, 34px)" : "clamp(31px, 3.2vw, 44px)",
+                          lineHeight: 1.08,
+                          fontWeight: 860,
+                          letterSpacing: "-0.036em",
+                          maxWidth: 980,
                         }}
                       >
-                        {String(memory.content || "").trim() || "Esta memória ainda não possui conteúdo."}
-                      </div>
+                        {memory.title || "(sem título)"}
+                      </h1>
                     </div>
 
-                    <div
+                    <span
                       style={{
-                        display: "flex",
-                        gap: 10,
-                        flexWrap: "wrap",
-                        alignItems: "center",
+                        ...heroBadgeBase,
+                        background: "linear-gradient(180deg, rgba(255,250,242,0.95), rgba(253,244,230,0.92))",
+                        border: "1px solid rgba(217,119,6,0.22)",
+                        color: "#7c4a03",
+                        boxShadow: "inset 0 1px 0 rgba(255,255,255,0.9)",
                       }}
                     >
-                      {canEdit && (
-                        <button type="button" onClick={startEdit} style={primaryBtn}>
-                          Editar memória
-                        </button>
-                      )}
+                      <span style={{ color: "#d99b32" }}>●</span> MEMÓRIA
+                    </span>
+                  </div>
 
-                      {canPublishMemory && (
-                        <button
-                          type="button"
-                          onClick={handlePublishMemory}
-                          disabled={publishingMemory || unpublishingMemory}
-                          style={{
-                            ...primaryBtn,
-                            background: "#14532d",
-                            opacity: publishingMemory || unpublishingMemory ? 0.65 : 1,
-                            cursor: publishingMemory || unpublishingMemory ? "not-allowed" : "pointer",
-                          }}
-                        >
-                          {publishingMemory ? "Publicando..." : "Publicar memória"}
-                        </button>
-                      )}
 
-                      {canUnpublishMemory && (
-                        <button
-                          type="button"
-                          onClick={handleUnpublishMemory}
-                          disabled={publishingMemory || unpublishingMemory}
-                          style={{
-                            ...ghostBtn,
-                            border: `1px solid ${t.errBorder}`,
-                            color: t.errText,
-                            background: t.errBg,
-                            opacity: publishingMemory || unpublishingMemory ? 0.65 : 1,
-                            cursor: publishingMemory || unpublishingMemory ? "not-allowed" : "pointer",
-                          }}
-                        >
-                          {unpublishingMemory ? "Despublicando..." : "Despublicar"}
-                        </button>
-                      )}
+                  {canEdit && publicationError ? (
+                    <div
+                      style={{
+                        border: `1px solid ${t.errBorder}`,
+                        background: t.errBg,
+                        color: t.errText,
+                        borderRadius: 12,
+                        padding: "10px 12px",
+                        fontSize: 13,
+                        fontWeight: 700,
+                      }}
+                    >
+                      {publicationError}
+                    </div>
+                  ) : null}
 
-                      {canEdit && (
-                        <button
-                          type="button"
-                          onClick={() => setShowVersions((v) => !v)}
-                          style={ghostBtn}
-                        >
-                          {showVersions ? "Ocultar versões" : "Exibir versões"}
-                        </button>
-                      )}
+                  {canEdit && isDraft && pendingRequirements.length > 0 ? (
+                    <div
+                      style={{
+                        border: `1px solid ${t.border}`,
+                        background: t.surface2,
+                        borderRadius: 16,
+                        padding: "14px 16px",
+                        display: "grid",
+                        gap: 8,
+                      }}
+                    >
+                      <div style={{ fontSize: 12, fontWeight: 900, letterSpacing: "0.08em", color: t.text2, textTransform: "uppercase" }}>
+                        Pendências para publicar
+                      </div>
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                        {pendingRequirements.map((code, idx) => (
+                          <span
+                            key={`${code}-${idx}`}
+                            style={{
+                              ...heroBadgeBase,
+                              background: t.errBg,
+                              border: `1px solid ${t.errBorder}`,
+                              color: t.errText,
+                            }}
+                          >
+                            {publicationRequirementLabel(code)}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
 
-                      {canEdit && versions.length >= 2 && (
-                        <button type="button" onClick={() => setShowDiff((v) => !v)} style={ghostBtn}>
-                          {showDiff ? "Ocultar comparação" : "Comparar versões"}
-                        </button>
-                      )}
+                  <div
+                    style={{
+                      borderTop: "1px solid rgba(120,88,42,0.11)",
+                      paddingTop: isMobileLayout ? 18 : 22,
+                      display: "grid",
+                      gap: 14,
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 950,
+                        letterSpacing: "0.16em",
+                        color: t.text2,
+                        textTransform: "uppercase",
+                      }}
+                    >
+                      A memória
                     </div>
 
-                    {isDraft && !effectivePublication?.is_publishable ? (
-                      <div style={{ fontSize: 13, color: t.text2, fontWeight: 700 }}>
-                        Esta memória ainda está em rascunho e não pode ser publicada enquanto houver pendências editoriais.
-                      </div>
-                    ) : null}
+                    <article
+                      style={{
+                        display: "block",
+                        width: "100%",
+                        color: "color-mix(in srgb, var(--hdud-text, #0f172a) 90%, transparent)",
+                        fontFamily: 'ui-serif, Georgia, Cambria, "Times New Roman", Times, serif',
+                        fontSize: isMobileLayout ? 15 : 16,
+                        lineHeight: isMobileLayout ? 1.68 : 1.82,
+                        letterSpacing: "-0.008em",
+                        fontWeight: 560,
+                      }}
+                    >
+                      {hasStoryImage ? (
+                        <button
+                          type="button"
+                          onMouseEnter={() => setHeroImageHover(true)}
+                          onMouseLeave={() => setHeroImageHover(false)}
+                          onFocus={() => setHeroImageHover(true)}
+                          onBlur={() => setHeroImageHover(false)}
+                          onClick={() => setIsImageModalOpen(true)}
+                          style={{
+                            float: isMobileLayout || isShortMemoryStackedLayout ? "none" : "left",
+                            display: isShortMemoryStackedLayout ? "block" : undefined,
+                            width: isMobileLayout ? "100%" : isShortMemoryStackedLayout ? "fit-content" : "38%",
+                            maxWidth: isMobileLayout ? "100%" : 520,
+                            minWidth: isMobileLayout || isShortMemoryStackedLayout ? 0 : 280,
+                            margin: isMobileLayout
+                              ? "0 0 14px"
+                              : isShortMemoryStackedLayout
+                                ? "0 auto 20px"
+                                : "0 22px 14px 0",
+                            border: "1px solid rgba(15,23,42,0.045)",
+                            borderRadius: 22,
+                            background: "var(--hdud-tone-page-bg, #fffaf2)",
+                            padding: 0,
+                            overflow: "hidden",
+                            lineHeight: 0,
+                            cursor: "zoom-in",
+                            boxShadow: heroImageHover
+                              ? "0 22px 46px rgba(120,88,42,0.16)"
+                              : "0 14px 30px rgba(120,88,42,0.10)",
+                            transform: heroImageHover ? "translateY(-1px)" : "translateY(0)",
+                            transition: "transform 180ms ease, box-shadow 180ms ease",
+                          }}
+                          aria-label="Ampliar imagem da memória"
+                          title="Clique para ampliar"
+                        >
+                          <img
+                            src={memoryPhotoSrc}
+                            alt={memory.title || `Memória ${String(memory.id ?? "")}`}
+                            onError={() => setMemoryImageError(true)}
+                            style={{
+                              display: "block",
+                              width: isShortMemoryStackedLayout && !isMobileLayout ? "auto" : "100%",
+                              maxWidth: "100%",
+                              height: "auto",
+                              maxHeight: isMobileLayout ? 420 : 520,
+                              objectFit: "contain",
+                              objectPosition: "center center",
+                              borderRadius: 20,
+                              background: "var(--hdud-tone-page-bg, #fffaf2)",
+                              verticalAlign: "middle",
+                              filter: "saturate(1.08) contrast(1.02) brightness(1.01)",
+                            }}
+                          />
+                        </button>
+                      ) : null}
+
+                      {storyParagraphs.length ? (
+                        storyParagraphs.map((paragraph, idx) => (
+                          <p
+                            key={`memory-story-${idx}`}
+                            style={{
+                              margin: idx === 0 ? "0 0 12px" : "0 0 14px",
+                              whiteSpace: "pre-wrap", textAlign:"justify", textJustify:"inter-word", hyphens:"auto", letterSpacing:".01em",
+                            }}
+                          >
+                            {paragraph}
+                          </p>
+                        ))
+                      ) : (
+                        <p style={{ margin: 0, color: t.text2, fontWeight: 700 }}>
+                          Esta memória ainda não possui conteúdo.
+                        </p>
+                      )}
+
+                      <div aria-hidden style={{ clear: "both" }} />
+                    </article>
                   </div>
+
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: 10,
+                      flexWrap: "wrap",
+                      alignItems: "center",
+                      paddingTop: 4,
+                    }}
+                  >
+                    {canEdit && (
+                      <button type="button" onClick={startEdit} style={primaryBtn}>
+                        Editar memória
+                      </button>
+                    )}
+
+                    {canPublishMemory && (
+                      <button
+                        type="button"
+                        onClick={handlePublishMemory}
+                        disabled={publishingMemory || unpublishingMemory}
+                        style={{
+                          ...primaryBtn,
+                          background: "#14532d",
+                          opacity: publishingMemory || unpublishingMemory ? 0.65 : 1,
+                          cursor: publishingMemory || unpublishingMemory ? "not-allowed" : "pointer",
+                        }}
+                      >
+                        {publishingMemory ? "Publicando..." : "Publicar na minha história"}
+                      </button>
+                    )}
+
+                    {canUnpublishMemory && (
+                      <button
+                        type="button"
+                        onClick={handleUnpublishMemory}
+                        disabled={publishingMemory || unpublishingMemory}
+                        style={{
+                          ...ghostBtn,
+                          border: `1px solid ${t.errBorder}`,
+                          color: t.errText,
+                          background: t.errBg,
+                          opacity: publishingMemory || unpublishingMemory ? 0.65 : 1,
+                          cursor: publishingMemory || unpublishingMemory ? "not-allowed" : "pointer",
+                        }}
+                      >
+                        {unpublishingMemory ? "Despublicando..." : "Recolher para rascunho"}
+                      </button>
+                    )}
+
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => setShowVersions((v) => !v)}
+                        style={ghostBtn}
+                      >
+                        {showVersions ? "Ocultar linha do tempo" : "Linha do tempo"}
+                      </button>
+                    )}
+
+                    {canEdit && versions.length >= 2 && (
+                      <button type="button" onClick={() => setShowDiff((v) => !v)} style={ghostBtn}>
+                        {showDiff ? "Ocultar comparação" : "Comparar versões"}
+                      </button>
+                    )}
+                  </div>
+
+                  {isDraft && !effectivePublication?.is_publishable ? (
+                    <div style={{ fontSize: 13, color: t.text2, fontWeight: 700 }}>
+                      Esta memória ainda está em rascunho e não pode ser publicada enquanto houver pendências editoriais.
+                    </div>
+                  ) : null}
                 </div>
               </section>
             ) : (
@@ -2740,7 +3809,7 @@ export default function MemoryDetailPage(props: Props) {
                   }}
                 >
                   <div style={{ display: "grid", gap: 10 }}>
-                    <h2 style={{ fontSize: 30, lineHeight: 1.1, fontWeight: 900, margin: 0 }}>
+                    <h2 style={{ fontSize: 24, lineHeight: 1.16, fontWeight: 860, margin: 0 }}>
                       {memory.title || "(sem título)"}
                     </h2>
 
@@ -2772,6 +3841,56 @@ export default function MemoryDetailPage(props: Props) {
                     </div>
                   </div>
 
+                  {(transcribingAudio || normalizeAudioStatus(selectedAudio?.transcription_status) === "processing") && !isAudioProcessingStale(selectedAudio) && (
+                    <div
+                      aria-live="polite"
+                      style={{
+                        border: `1px solid ${t.border}`,
+                        background: t.surface2,
+                        borderRadius: 14,
+                        padding: "12px 14px",
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 12,
+                      }}
+                    >
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          width: 10,
+                          height: 10,
+                          borderRadius: 999,
+                          background: t.okText,
+                          boxShadow: `0 0 0 5px ${t.okBg}`,
+                          animation: "hdudAudioPulse 1.25s ease-in-out infinite",
+                          flex: "0 0 auto",
+                        }}
+                      />
+                      <div style={{ display: "grid", gap: 2 }}>
+                        <strong style={{ fontSize: 13, color: t.text }}>Transcrevendo sua memória...</strong>
+                        <span style={{ fontSize: 12, color: t.text2 }}>
+                          {fmtSeconds(transcriptionElapsedSeconds)} transcorridos · o resultado aparecerá automaticamente
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {isAudioProcessingStale(selectedAudio) && !transcribingAudio && (
+                    <div
+                      style={{
+                        border: `1px solid ${t.border}`,
+                        background: t.surface2,
+                        color: t.text2,
+                        borderRadius: 12,
+                        padding: "10px 12px",
+                        fontSize: 13,
+                        fontWeight: 700,
+                      }}
+                    >
+                      Esta tentativa não concluiu. Use “Transcrever novamente” para retomar.
+                    </div>
+                  )}
+
                   <div
                     style={{
                       border: `1px solid ${t.borderSoft}`,
@@ -2785,24 +3904,6 @@ export default function MemoryDetailPage(props: Props) {
                     </div>
 
                     <div style={{ display: "grid", gap: 12 }}>
-                      <div>
-                        <div style={{ fontSize: 12, fontWeight: 800, opacity: 0.75, marginBottom: 6, color: t.text2 }}>
-                          Fase da vida (opcional)
-                        </div>
-                        <select
-                          value={draftLifePhase}
-                          onChange={(e) => setDraftLifePhase(e.target.value)}
-                          disabled={savingEdit || uploadingPhoto}
-                          style={{ ...input, cursor: savingEdit || uploadingPhoto ? "not-allowed" : "pointer" }}
-                          aria-label="Selecionar fase da vida"
-                        >
-                          {LIFE_PHASES.map((p) => (
-                            <option key={p.value} value={p.value}>
-                              {p.label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
 
                       <div>
                         <div style={{ fontSize: 12, fontWeight: 800, opacity: 0.75, marginBottom: 6, color: t.text2 }}>
@@ -2821,13 +3922,97 @@ export default function MemoryDetailPage(props: Props) {
                         <div style={{ fontSize: 12, fontWeight: 800, opacity: 0.75, marginBottom: 6, color: t.text2 }}>
                           Conteúdo
                         </div>
-                        <textarea
-                          value={draftContent}
-                          onChange={(e) => setDraftContent(e.target.value)}
-                          placeholder="Conte esta memória..."
-                          style={textarea}
-                          disabled={savingEdit || uploadingPhoto}
-                        />
+                        {(() => {
+                          const persistedSegments = Array.isArray(memoryProvenance?.segments) ? memoryProvenance!.segments! : [];
+                          const persistedText = persistedSegments.map((segment) => String(segment?.text ?? "")).join("");
+                          const provenanceMatchesDraft = persistedText === draftContent;
+                          const showGranularProvenance = provenanceMatchesDraft && !!memoryProvenance?.has_ai_provenance && persistedSegments.length > 0;
+
+                          return (
+                            <>
+                              {showGranularProvenance ? (
+                                <div style={{ marginBottom: 7, fontSize: 11, fontWeight: 800, color: t.text2, opacity: 0.78 }}>
+                                  Proveniência editorial · <span style={{ color: t.text }}>Autor</span> · <span style={{ color: EDITORIAL_MARK_RED }}>IA</span>
+                                </div>
+                              ) : null}
+                              <div style={{ position: "relative", display: "grid", width: "100%" }}>
+                                {showGranularProvenance ? (
+                                  <div
+                                    aria-hidden="true"
+                                    style={{
+                                      ...textarea,
+                                      gridArea: "1 / 1",
+                                      position: "relative",
+                                      zIndex: 1,
+                                      height: "100%",
+                                      minHeight: 180,
+                                      whiteSpace: "pre-wrap",
+                                      overflowWrap: "break-word",
+                                      pointerEvents: "none",
+                                    }}
+                                  >
+                                    {persistedSegments.map((segment, index) => (
+                                      <span
+                                        key={`${segment.segment_id ?? index}-${segment.origin ?? "AUTHOR"}`}
+                                        style={{ color: segment.origin === "AI_GENERATED" ? EDITORIAL_MARK_RED : t.text }}
+                                      >
+                                        {String(segment.text ?? "")}
+                                      </span>
+                                    ))}
+                                  </div>
+                                ) : null}
+                                <textarea
+                                  data-hdud-autogrow="true"
+                                  value={draftContent}
+                                  onChange={(e) => {
+                                    setDraftContent(e.target.value);
+                                    autoGrowTextarea(e.currentTarget);
+                                  }}
+                                  ref={autoGrowTextarea}
+                                  placeholder="Conte esta memória..."
+                                  style={{
+                                    ...textarea,
+                                    gridArea: "1 / 1",
+                                    position: "relative",
+                                    zIndex: 2,
+                                    background: showGranularProvenance ? "transparent" : textarea.background,
+                                    color: showGranularProvenance ? "transparent" : t.text,
+                                    caretColor: t.text,
+                                    borderColor: showGranularProvenance ? "transparent" : undefined,
+                                  }}
+                                  disabled={savingEdit || uploadingPhoto}
+                                />
+                              </div>
+                            </>
+                          );
+                        })()}
+                      </div>
+
+                      <div>
+                        <div style={{ fontSize: 12, fontWeight: 800, opacity: 0.75, marginBottom: 6, color: t.text2 }}>
+                          Em que fase da vida aconteceu?
+                        </div>
+                        <select
+                          value={draftLifePeriodCode}
+                          onChange={(e) => setDraftLifePeriodCode(e.target.value)}
+                          style={input}
+                          disabled={savingEdit || uploadingPhoto || narrativeTaxonomyLoading}
+                        >
+                          <option value="">Selecione o período da vida (opcional)</option>
+                          {(narrativeTaxonomy?.life_periods || []).map((item) => (
+                            <option key={item.code} value={item.code}>
+                              {item.label}
+                            </option>
+                          ))}
+                        </select>
+                        <div style={{ marginTop: 6, fontSize: 12, color: t.text2 }}>
+                          Opcional. Ajuda a HDUD a posicionar esta lembrança na sua trajetória.
+                        </div>
+                        {ntgTaxonomyError ? (
+                          <div style={{ marginTop: 6, fontSize: 12, color: t.errText }}>
+                            {ntgTaxonomyError}
+                          </div>
+                        ) : null}
                       </div>
 
                       <div>
@@ -2970,13 +4155,54 @@ export default function MemoryDetailPage(props: Props) {
                 </div>
               )}
 
+              {canEdit && !editing && (
+                <section style={{ display: "grid", gap: 14 }}>
+                  <div style={{ padding: "0 4px", display: "grid", gap: 4 }}>
+                    <div style={{ fontSize: 12, fontWeight: 950, letterSpacing: "0.14em", color: t.text2, textTransform: "uppercase" }}>
+                      Experiência Editorial
+                    </div>
+                    <div style={{ color: t.text2, fontSize: 14, fontWeight: 750 }}>
+                      Preserve sua voz e refine a escrita quando desejar.
+                    </div>
+                  </div>
+
+                  <MemoryEditorialReviewPanel
+                    loading={editorialLoading}
+                    applying={editorialApplying}
+                    error={editorialError}
+                    originalTitle={editorialSuggestion?.original?.title || memory?.title || ""}
+                    originalContent={editorialSuggestion?.original?.content || memory?.content || ""}
+                    refinedTitle={editorialSuggestion ? editorialDraftTitle : ""}
+                    refinedContent={editorialSuggestion ? editorialDraftContent : ""}
+                    refinedRows={editorialTextareaRows(editorialDraftContent)}
+                    stats={editorialStats}
+                    changes={editorialChangeCards}
+                    sourcePolicy={editorialSuggestion?.editorial?.source_policy || null}
+                    voicePreserved={editorialSuggestion?.editorial?.voice_preserved !== false}
+                    preservationRatio={
+                      originalContentPreview.length > 0 && refinedContentPreview.length > 0
+                        ? Number(((refinedContentPreview.length / originalContentPreview.length) * 100).toFixed(1))
+                        : null
+                    }
+                    originalChars={originalContentPreview.length || null}
+                    refinedChars={refinedContentPreview.length || null}
+                    canGenerate={!!String(memory?.content || "").trim()}
+                    onGenerate={generateEditorialSuggestion}
+                    onApply={applyEditorialSuggestion}
+                    onReject={refuseEditorialSuggestion}
+                    onRefinedTitleChange={setEditorialDraftTitle}
+                    onRefinedContentChange={setEditorialDraftContent}
+                  />
+                </section>
+              )}
+
               {canEdit && showVersions && (
                 <section style={card}>
                   <div style={{ padding: 18 }}>
                     <div style={sectionHeader}>
                       <div>
-                        <h2 style={{ margin: 0, fontSize: 20 }}>Versões da memória</h2>
-                        <div style={subtle}>{loadingVersions ? "Carregando..." : `${versions.length} versão(ões)`}</div>
+                        <h2 style={{ margin: 0, fontSize: 18 }}>Linha do tempo da memória</h2>
+                        <div style={subtle}>{loadingVersions ? "Preparando histórico..." : `${versions.length} versão(ões) preservada(s)`}</div>
                       </div>
                     </div>
 
@@ -2996,7 +4222,12 @@ export default function MemoryDetailPage(props: Props) {
                             return (
                               <div
                                 key={hoverKey}
-                                style={{ ...versionCard, ...(isHover ? versionCardHover : null) }}
+                                style={{
+                                  ...versionCard,
+                                  ...(isHover ? versionCardHover : null),
+                                  borderLeft: v.version_number === currentVersion ? "4px solid #14532d" : `4px solid ${t.borderSoft}`,
+                                  boxShadow: isHover ? "0 16px 34px rgba(15,23,42,.10)" : "0 8px 20px rgba(15,23,42,.045)",
+                                }}
                                 onMouseEnter={() => setHoverVersionKey(hoverKey)}
                                 onMouseLeave={() => setHoverVersionKey(null)}
                               >
@@ -3010,7 +4241,7 @@ export default function MemoryDetailPage(props: Props) {
                                   }}
                                 >
                                   <div style={{ display: "grid", gap: 4 }}>
-                                    <strong>v{v.version_number}</strong>
+                                    <strong>{v.version_number === currentVersion ? `● v${v.version_number} · versão atual` : `● v${v.version_number}`}</strong>
                                     <div style={subtle}>
                                       {fmtDateTimeCompactPtBR(v.created_at)} {v.created_by ? `• ${v.created_by}` : ""}
                                     </div>
@@ -3067,7 +4298,7 @@ export default function MemoryDetailPage(props: Props) {
                   <div style={{ padding: 18 }}>
                     <div style={sectionHeader}>
                       <div>
-                        <h2 style={{ margin: 0, fontSize: 20 }}>Comparação entre versões</h2>
+                        <h2 style={{ margin: 0, fontSize: 18 }}>Comparação editorial</h2>
                         <div style={subtle}>
                           {canCompare ? `v${diffVA} × v${diffVB}` : "Selecione versões válidas para comparar"}
                         </div>
@@ -3152,12 +4383,19 @@ export default function MemoryDetailPage(props: Props) {
                   <div style={{ padding: 18, display: "grid", gap: 16 }}>
                     <div style={sectionHeader}>
                       <div>
-                        <h2 style={{ margin: 0, fontSize: 20 }}>Voz da memória</h2>
+                        <h2 style={{ margin: 0, fontSize: 18 }}>Voz preservada da memória</h2>
                       <div style={subtle}>
                         {loadingAudio ? "Carregando..." : `${audioItems.length} item(ns) de áudio`}
                       </div>
                     </div>
                   </div>
+
+                  <style>{`
+                    @keyframes hdudAudioPulse {
+                      0%, 100% { opacity: .45; transform: scale(.88); }
+                      50% { opacity: 1; transform: scale(1); }
+                    }
+                  `}</style>
 
                   {errorAudio && (
                     <div
@@ -3317,7 +4555,7 @@ export default function MemoryDetailPage(props: Props) {
                                 setSelectedAudioId(item.media_id);
                               }}
                               style={{
-                                textAlign: "left",
+                                textAlign:"justify",
                                 border: `1px solid ${isSelected ? t.border : t.borderSoft}`,
                                 borderRadius: 14,
                                 background: isSelected ? t.surface2 : t.surface,
@@ -3347,7 +4585,11 @@ export default function MemoryDetailPage(props: Props) {
                                     fontWeight: 900,
                                   }}
                                 >
-                                  {audioStatusLabel(status)}
+                                  {status === "processing" && isAudioProcessingStale(item)
+                                    ? "Aguardando nova tentativa"
+                                    : status === "processing" && isSelected && transcribingAudio
+                                      ? "Transcrevendo..."
+                                      : audioStatusLabel(status)}
                                 </span>
                               </div>
 
@@ -3393,91 +4635,131 @@ export default function MemoryDetailPage(props: Props) {
                                   cursor: transcribingAudio ? "not-allowed" : "pointer",
                                 }}
                               >
-                                {transcribingAudio ? "Transcrevendo..." : "Transcrever novamente"}
+                                {transcribingAudio ? `Transcrevendo... ${fmtSeconds(transcriptionElapsedSeconds)}` : "Transcrever novamente"}
                               </button>
                             </div>
                           </div>
 
                           <div style={{ display: "grid", gap: 16 }}>
                             <div>
-                              <div style={{ ...subtle, marginBottom: 6 }}>Transcrição bruta</div>
+                              <div style={{ ...subtle, marginBottom: 6 }}>Primeira transcrição da IA</div>
                               <textarea
+                                data-hdud-autogrow="true"
                                 value={transcriptionRawDraft}
-                                onChange={(e) => setTranscriptionRawDraft(e.target.value)}
+                                onChange={(e) => {
+                                  setTranscriptionRawDraft(e.target.value);
+                                  autoGrowTextarea(e.currentTarget);
+                                }}
+                                ref={autoGrowTextarea}
                                 style={smallTextarea}
+                                placeholder={transcribingAudio ? "Nova transcrição em processamento..." : "A transcrição aparecerá aqui."}
                               />
                             </div>
 
-                            <div>
-                              <div style={{ ...subtle, marginBottom: 6 }}>Texto validado pelo autor</div>
-                              <textarea
-                                value={transcriptionValidatedDraft}
-                                onChange={(e) => setTranscriptionValidatedDraft(e.target.value)}
-                                style={smallTextarea}
-                              />
-                              <div style={{ marginTop: 10 }}>
-                                <button
-                                  type="button"
-                                  onClick={handleValidateAudio}
-                                  disabled={validatingAudio}
-                                  style={{
-                                    ...ghostBtn,
-                                    opacity: validatingAudio ? 0.65 : 1,
-                                    cursor: validatingAudio ? "not-allowed" : "pointer",
+                            {hasRawTranscription ? (
+                              <div>
+                                <div style={{ ...subtle, marginBottom: 6 }}>Revisão do autor</div>
+                                {!hasPersistedValidation && !transcriptionValidatedDraft.trim() ? (
+                                  <div style={{ marginBottom: 10, padding: "12px 14px", border: `1px solid ${t.borderSoft}`, borderRadius: 12, background: t.surfaceSoft }}>
+                                    <strong>Próximo passo</strong>
+                                    <div style={{ marginTop: 4, color: t.text2, fontSize: 13 }}>Revise a primeira transcrição. Use-a como base e ajuste somente o que precisar.</div>
+                                    <button
+                                      type="button"
+                                      onClick={() => setTranscriptionValidatedDraft(transcriptionRawDraft)}
+                                      style={{ ...ghostBtn, marginTop: 10 }}
+                                    >
+                                      Usar transcrição como base
+                                    </button>
+                                  </div>
+                                ) : null}
+                                <textarea
+                                  data-hdud-autogrow="true"
+                                  value={transcriptionValidatedDraft}
+                                  onChange={(e) => {
+                                    setTranscriptionValidatedDraft(e.target.value);
+                                    autoGrowTextarea(e.currentTarget);
                                   }}
-                                >
-                                  {validatingAudio ? "Validando..." : "Salvar validação"}
-                                </button>
+                                  ref={autoGrowTextarea}
+                                  style={smallTextarea}
+                                  placeholder="Sua revisão fica separada da transcrição original."
+                                />
+                                <div style={{ marginTop: 10 }}>
+                                  <button
+                                    type="button"
+                                    onClick={handleValidateAudio}
+                                    disabled={validatingAudio || !transcriptionValidatedDraft.trim()}
+                                    style={{
+                                      ...ghostBtn,
+                                      opacity: validatingAudio || !transcriptionValidatedDraft.trim() ? 0.65 : 1,
+                                      cursor: validatingAudio || !transcriptionValidatedDraft.trim() ? "not-allowed" : "pointer",
+                                    }}
+                                  >
+                                    {validatingAudio ? "Validando..." : hasPersistedValidation ? "Salvar nova revisão" : "Validar texto"}
+                                  </button>
+                                </div>
                               </div>
-                            </div>
+                            ) : null}
 
-                            <div>
-                              <div style={{ ...subtle, marginBottom: 6 }}>Refino editorial</div>
-                              <textarea
-                                value={transcriptionRefinedDraft}
-                                onChange={(e) => setTranscriptionRefinedDraft(e.target.value)}
-                                style={smallTextarea}
-                              />
-
-                              <div style={{ marginTop: 10, display: "flex", gap: 10, flexWrap: "wrap" }}>
-                                <button
-                                  type="button"
-                                  onClick={handleRefineAudio}
-                                  disabled={refiningAudio}
-                                  style={{
-                                    ...ghostBtn,
-                                    opacity: refiningAudio ? 0.65 : 1,
-                                    cursor: refiningAudio ? "not-allowed" : "pointer",
+                            {hasPersistedValidation ? (
+                              <div>
+                                <div style={{ ...subtle, marginBottom: 6 }}>Refino editorial</div>
+                                {!hasPersistedRefinement ? (
+                                  <div style={{ marginBottom: 10, padding: "12px 14px", border: `1px solid ${t.borderSoft}`, borderRadius: 12, background: t.surfaceSoft, color: t.text2, fontSize: 13 }}>
+                                    Texto validado. Agora a IA pode lapidar a escrita sem substituir a voz do autor.
+                                  </div>
+                                ) : null}
+                                <textarea
+                                  data-hdud-autogrow="true"
+                                  value={transcriptionRefinedDraft}
+                                  onChange={(e) => {
+                                    setTranscriptionRefinedDraft(e.target.value);
+                                    autoGrowTextarea(e.currentTarget);
                                   }}
-                                >
-                                  {refiningAudio ? "Refinando..." : "Gerar refino"}
-                                </button>
+                                  ref={autoGrowTextarea}
+                                  style={smallTextarea}
+                                  placeholder="O refino editorial aparecerá aqui."
+                                />
 
-                                <select
-                                  value={applyMode}
-                                  onChange={(e) =>
-                                    setApplyMode(e.target.value as "replace_memory_content" | "append_memory_content")
-                                  }
-                                  style={{ ...input, width: 280 }}
-                                >
-                                  <option value="replace_memory_content">Substituir conteúdo atual</option>
-                                  <option value="append_memory_content">Complementar conteúdo atual</option>
-                                </select>
+                                <div style={{ marginTop: 10, display: "flex", gap: 10, flexWrap: "wrap" }}>
+                                  <button
+                                    type="button"
+                                    onClick={handleRefineAudio}
+                                    disabled={refiningAudio}
+                                    style={{
+                                      ...ghostBtn,
+                                      opacity: refiningAudio ? 0.65 : 1,
+                                      cursor: refiningAudio ? "not-allowed" : "pointer",
+                                    }}
+                                  >
+                                    {refiningAudio ? "Refinando..." : hasPersistedRefinement ? "Gerar novo refino" : "Gerar refino"}
+                                  </button>
 
-                                <button
-                                  type="button"
-                                  onClick={handleApplyAudio}
-                                  disabled={applyingAudio}
-                                  style={{
-                                    ...primaryBtn,
-                                    opacity: applyingAudio ? 0.65 : 1,
-                                    cursor: applyingAudio ? "not-allowed" : "pointer",
-                                  }}
-                                >
-                                  {applyingAudio ? "Aplicando..." : "Aplicar na memória"}
-                                </button>
+                                  <select
+                                    value={applyMode}
+                                    onChange={(e) =>
+                                      setApplyMode(e.target.value as "replace_memory_content" | "append_memory_content")
+                                    }
+                                    style={{ ...input, width: 280 }}
+                                  >
+                                    <option value="replace_memory_content">Substituir conteúdo atual</option>
+                                    <option value="append_memory_content">Complementar conteúdo atual</option>
+                                  </select>
+
+                                  <button
+                                    type="button"
+                                    onClick={handleApplyAudio}
+                                    disabled={applyingAudio || !transcriptionRefinedDraft.trim()}
+                                    style={{
+                                      ...primaryBtn,
+                                      opacity: applyingAudio || !transcriptionRefinedDraft.trim() ? 0.65 : 1,
+                                      cursor: applyingAudio || !transcriptionRefinedDraft.trim() ? "not-allowed" : "pointer",
+                                    }}
+                                  >
+                                    {applyingAudio ? "Aplicando..." : "Aplicar na memória"}
+                                  </button>
+                                </div>
                               </div>
-                            </div>
+                            ) : null}
                           </div>
                         </div>
                       )}

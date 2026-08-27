@@ -1,0 +1,35 @@
+/* C:\HDUD_DATA\hdud-web-app\src\theme\palettes\terra.css */
+
+/* Paleta 5 — TERRA */
+html[data-hdud-palette="terra"] {
+  color-scheme: light;
+
+  --hdud-bg: #fbf2e8;
+  --hdud-surface: color-mix(in srgb, #ffffff 92%, #fbf2e8);
+  --hdud-surface-2: color-mix(in srgb, #ffffff 84%, #fbf2e8);
+  --hdud-card: var(--hdud-surface);
+
+  --hdud-text: rgba(17, 24, 39, 0.96);
+  --hdud-muted: rgba(17, 24, 39, 0.62);
+  --hdud-border: color-mix(in srgb, rgba(55, 35, 25, 0.22) 60%, transparent);
+  --hdud-hover: rgba(17, 24, 39, 0.06);
+
+  --hdud-accent-bg: rgba(190, 85, 55, 0.14);
+  --hdud-accent-border: rgba(190, 85, 55, 0.30);
+  --hdud-primary-bg: rgba(55, 35, 25, 0.95);
+  --hdud-primary-text: #ffffff;
+  --hdud-focus: rgba(190, 85, 55, 0.55);
+
+  --hdud-success-bg: rgba(124, 93, 66, 0.12);
+  --hdud-success-border: rgba(124, 93, 66, 0.30);
+  --hdud-warn-bg: rgba(190, 85, 55, 0.16);
+  --hdud-warn-border: rgba(190, 85, 55, 0.34);
+  --hdud-danger-bg: rgba(210, 70, 70, 0.12);
+  --hdud-danger-border: rgba(210, 70, 70, 0.30);
+
+  --hdud-shadow-0: 0 0 0 rgba(0,0,0,0);
+  --hdud-light-narrative: radial-gradient(720px 360px at 50% 0%, rgba(190,85,55,.10), transparent 72%);
+  --hdud-scrollbar-thumb: color-mix(in srgb, rgba(55, 35, 25, 0.62) 34%, transparent);
+  --hdud-scrollbar-thumb-hover: color-mix(in srgb, rgba(55, 35, 25, 0.62) 54%, transparent);
+}
+

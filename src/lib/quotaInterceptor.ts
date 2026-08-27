@@ -5,6 +5,7 @@ import type { UsageResponse } from "../hooks/useUsage";
 export type QuotaBlockCode =
   | "PLAN_AUDIO_LIMIT_EXCEEDED"
   | "PLAN_MONTHLY_LIMIT_EXCEEDED"
+  | "AI_EXTERNAL_BUDGET_EXHAUSTED"
   | "USAGE_NOT_AVAILABLE"
   | "INVALID_AUDIO_DURATION";
 
@@ -35,6 +36,7 @@ export type QuotaValidationResult =
 export type QuotaModalType =
   | "PLAN_AUDIO_LIMIT_EXCEEDED"
   | "PLAN_MONTHLY_LIMIT_EXCEEDED"
+  | "AI_EXTERNAL_BUDGET_EXHAUSTED"
   | null;
 
 type QuotaHandler = (type: Exclude<QuotaModalType, null>, detail?: string) => void;
@@ -79,7 +81,8 @@ function extractQuotaPayload(payload: any): {
 
   if (
     type === "PLAN_AUDIO_LIMIT_EXCEEDED" ||
-    type === "PLAN_MONTHLY_LIMIT_EXCEEDED"
+    type === "PLAN_MONTHLY_LIMIT_EXCEEDED" ||
+    type === "AI_EXTERNAL_BUDGET_EXHAUSTED"
   ) {
     return {
       type,
@@ -117,7 +120,8 @@ export async function handleQuotaIfAny(
 
   if (
     type === "PLAN_AUDIO_LIMIT_EXCEEDED" ||
-    type === "PLAN_MONTHLY_LIMIT_EXCEEDED"
+    type === "PLAN_MONTHLY_LIMIT_EXCEEDED" ||
+    type === "AI_EXTERNAL_BUDGET_EXHAUSTED"
   ) {
     if (options?.onQuotaExceeded) {
       options.onQuotaExceeded(type, detail);
@@ -244,6 +248,10 @@ export function quotaPayloadToUserMessage(payload: any): string {
 
   if (type === "PLAN_MONTHLY_LIMIT_EXCEEDED") {
     return "Limite do plano atingido. Faça upgrade para continuar.";
+  }
+
+  if (type === "AI_EXTERNAL_BUDGET_EXHAUSTED") {
+    return "Limite de processamento por IA externa atingido neste ciclo. Consulte Plano & Uso para continuar.";
   }
 
   return (

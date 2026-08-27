@@ -1,0 +1,38 @@
+/* C:\HDUD_DATA\hdud-web-app\src\theme\compatibility.css */
+
+/* =========================
+   COMPAT LEGADO — data-theme
+   ========================= */
+html:not([data-hdud-palette])[data-theme="light"] {
+  color-scheme: light;
+}
+
+html:not([data-hdud-palette])[data-theme="dark"] {
+  color-scheme: dark;
+
+  --hdud-bg: #070a10;
+  --hdud-surface: rgba(18, 24, 34, 0.92);
+  --hdud-surface-2: rgba(26, 34, 48, 0.88);
+
+  --hdud-text: rgba(255, 255, 255, 0.92);
+  --hdud-muted: rgba(255, 255, 255, 0.62);
+  --hdud-border: rgba(255, 255, 255, 0.10);
+  --hdud-hover: rgba(255, 255, 255, 0.06);
+
+  --hdud-accent-bg: rgba(90, 150, 255, 0.22);
+  --hdud-accent-border: rgba(90, 150, 255, 0.38);
+
+  --hdud-primary-bg: rgba(35, 50, 85, 0.95);
+  --hdud-primary-text: #ffffff;
+
+  --hdud-focus: rgba(90, 150, 255, 0.60);
+
+  --hdud-shadow-0: 0 0 0 rgba(0,0,0,0);
+  --hdud-shadow-1: 0 14px 30px rgba(0, 0, 0, 0.32);
+  --hdud-shadow-2: 0 22px 60px rgba(0, 0, 0, 0.42);
+  --hdud-shadow-3: 0 40px 140px rgba(0, 0, 0, 0.56);
+
+  --hdud-scrollbar-thumb: color-mix(in srgb, var(--hdud-muted) 38%, transparent);
+  --hdud-scrollbar-thumb-hover: color-mix(in srgb, var(--hdud-muted) 58%, transparent);
+}
+

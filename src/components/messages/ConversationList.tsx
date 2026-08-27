@@ -1,0 +1,2 @@
+import React from"react";import ConversationCard,{type ConversationItem}from"./ConversationCard";
+export default function ConversationList({items,activeId,onOpen}:{items:ConversationItem[];activeId?:number|null;onOpen:(id:number)=>void}){if(!items.length)return <div style={{padding:28,color:"var(--hdud-muted)",lineHeight:1.6,textAlign:"center"}}>Suas conversas aparecerão aqui.</div>;return <div>{items.map(item=><ConversationCard key={item.conversation_id} item={item} active={item.conversation_id===activeId} onOpen={()=>onOpen(item.conversation_id)}/>)}</div>}

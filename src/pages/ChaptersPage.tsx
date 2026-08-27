@@ -3,7 +3,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { apiRequest, getToken, parseJwtPayload, tryMany } from "./chapters/api";
 import ChaptersHeader from "./chapters/components/ChaptersHeader";
-import ChapterEditorCard from "./chapters/components/ChapterEditorCard";
 import ChaptersList from "./chapters/components/ChaptersList";
 import ChaptersMoments from "./chapters/components/ChaptersMoments";
 import MemoryPickerModal from "./chapters/components/MemoryPickerModal";
@@ -267,6 +266,51 @@ function consumeDashboardDraft(): DashboardChapterDraft | null {
   }
 }
 
+
+function getChapterMemoryImage(memory: any): string | null {
+  const authorId = Number(memory?.author_id);
+  const memoryId = Number(memory?.memory_id);
+  const mediaId = Number(memory?.media_id);
+  if (Number.isFinite(authorId) && authorId > 0 && Number.isFinite(memoryId) && memoryId > 0 && Number.isFinite(mediaId) && mediaId > 0) {
+    return `/cdn/memory-media/${authorId}/${memoryId}/${mediaId}/original`;
+  }
+  const direct = [memory?.feed_url, memory?.image_url, memory?.media_url, memory?.cover_url, memory?.thumbnail_url, memory?.thumb_url, memory?.photo_url];
+  for (const value of direct) if (typeof value === "string" && value.trim()) return value.trim();
+  const media = Array.isArray(memory?.media) ? memory.media : Array.isArray(memory?.images) ? memory.images : [];
+  for (const item of media) {
+    const value = item?.feed_url ?? item?.detail_url ?? item?.url ?? item?.path ?? item?.storage_url;
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return null;
+}
+
+function splitChapterBody(value: string): [string, string] {
+  const text = String(value ?? "");
+  if (text.length <= 1100) return [text, ""];
+  const target = Math.min(1400, Math.max(780, Math.round(text.length * 0.38)));
+  const after = text.indexOf("\n\n", target);
+  const before = text.lastIndexOf("\n\n", target);
+  const cut = after > 0 && after - target < 360 ? after : before > 520 ? before : target;
+  return [text.slice(0, cut).trimEnd(), text.slice(cut).trimStart()];
+}
+
+function stripRepeatedOpeningTitle(value: string, chapterTitle: string): string {
+  const text = String(value ?? "").replace(/^\s+/, "");
+  const title = String(chapterTitle ?? "").trim();
+  if (!title || !text) return text;
+  const firstBreak = text.search(/\n\s*\n|\n/);
+  const firstLine = (firstBreak >= 0 ? text.slice(0, firstBreak) : text).trim();
+  const normalize = (v: string) => v.toLocaleLowerCase("pt-BR").replace(/[^a-z0-9áàâãéèêíïóôõöúçñ]+/gi, " ").trim();
+  if (normalize(firstLine) !== normalize(title)) return text;
+  return (firstBreak >= 0 ? text.slice(firstBreak) : "").replace(/^\s+/, "");
+}
+
+function autoSizeTextarea(el: HTMLTextAreaElement | null, minimum = 0) {
+  if (!el) return;
+  el.style.height = "auto";
+  el.style.height = `${Math.max(minimum, el.scrollHeight)}px`;
+}
+
 export default function ChaptersPage() {
   const token = getToken();
   const canUseApi = !!token;
@@ -316,10 +360,21 @@ export default function ChaptersPage() {
   const [showDiag, setShowDiag] = useState<boolean>(false);
 
   const didFocusTitle = useRef(false);
+  const ecxTitleRef = useRef<HTMLTextAreaElement | null>(null);
+  const ecxOpeningRef = useRef<HTMLTextAreaElement | null>(null);
+  const ecxContinuationRef = useRef<HTMLTextAreaElement | null>(null);
 
-  const pendingOpenChapterIdRef = useRef<number | null>(
-    consumeOpenChapterHint(),
-  );
+  const pendingOpenChapterIdRef = useRef<number | null>((() => {
+    const hinted = consumeOpenChapterHint();
+    if (hinted) return hinted;
+    try {
+      const raw = new URLSearchParams(window.location.search).get("open");
+      const id = Number(raw);
+      return Number.isFinite(id) && id > 0 ? id : null;
+    } catch {
+      return null;
+    }
+  })());
 
   const listSeqRef = useRef(0);
   const detailSeqRef = useRef(0);
@@ -335,6 +390,17 @@ export default function ChaptersPage() {
   const [pickerQ, setPickerQ] = useState("");
   const [pickerLoading, setPickerLoading] = useState(false);
   const [pickerItems, setPickerItems] = useState<ChapterMemoryItem[]>([]);
+
+  // Novo Capítulo — composer de nascimento editorial.
+  // O capítulo só é persistido depois que o autor define intenção + memórias.
+  const [newChapterOpen, setNewChapterOpen] = useState(false);
+  const [newChapterTitle, setNewChapterTitle] = useState("");
+  const [newChapterDescription, setNewChapterDescription] = useState("");
+  const [newChapterMemories, setNewChapterMemories] = useState<ChapterMemoryItem[]>([]);
+  const [newChapterSelectedIds, setNewChapterSelectedIds] = useState<number[]>([]);
+  const [newChapterLoadingMemories, setNewChapterLoadingMemories] = useState(false);
+  const [newChapterCreating, setNewChapterCreating] = useState(false);
+  const [newChapterError, setNewChapterError] = useState<string | null>(null);
 
   const [linkedElsewhereMap, setLinkedElsewhereMap] = useState<
     Record<number, number>
@@ -519,6 +585,136 @@ export default function ChaptersPage() {
     setMoveLink(null);
     setPendingDashboardDraftMemories([]);
     resetAiSuggestionState();
+  }
+
+  async function openNewChapterComposer() {
+    if (!confirmIfDirty("Criar novo capítulo")) return;
+
+    setNewChapterOpen(true);
+    setNewChapterTitle("");
+    setNewChapterDescription("");
+    setNewChapterSelectedIds([]);
+    setNewChapterError(null);
+    setNewChapterLoadingMemories(true);
+
+    try {
+      const result = await tryMany<ApiMemoriesAliasResponse | any>([
+        () => apiRequest<any>("/api/memories", { method: "GET" }),
+      ]);
+
+      if (!result.ok || !result.data) {
+        const hint = result.status ? `HTTP ${result.status}` : "erro";
+        const msg = extractErrMsg(result.data);
+        setNewChapterMemories([]);
+        setNewChapterError(
+          `Não foi possível carregar suas memórias (${hint})${msg ? ` — ${msg}` : ""}.`,
+        );
+        return;
+      }
+
+      const rawList = Array.isArray((result.data as any).memories)
+        ? (result.data as any).memories
+        : Array.isArray((result.data as any).items)
+          ? (result.data as any).items
+          : [];
+
+      const normalized: ChapterMemoryItem[] = rawList
+        .map((m: any) => ({
+          memory_id: Number(m.memory_id ?? m.id),
+          title: m.title ?? null,
+          content: m.content ?? m.excerpt ?? null,
+          created_at: m.created_at ?? null,
+          life_phase: m.life_phase ?? m?.meta?.life_phase ?? null,
+          phase_name: m.phase_name ?? m?.meta?.phase_name ?? null,
+        }))
+        .filter((x) => Number.isFinite(x.memory_id) && x.memory_id > 0);
+
+      setNewChapterMemories(normalized);
+    } catch (err: any) {
+      setNewChapterMemories([]);
+      setNewChapterError(err?.message || "Não foi possível carregar suas memórias.");
+    } finally {
+      setNewChapterLoadingMemories(false);
+    }
+  }
+
+  function closeNewChapterComposer() {
+    if (newChapterCreating) return;
+    setNewChapterOpen(false);
+    setNewChapterError(null);
+  }
+
+  function toggleNewChapterMemory(memoryId: number) {
+    setNewChapterSelectedIds((current) =>
+      current.includes(memoryId)
+        ? current.filter((id) => id !== memoryId)
+        : [...current, memoryId],
+    );
+  }
+
+  async function createChapterFromComposer() {
+    if (needAuthGuard()) return;
+
+    const cleanTitle = newChapterTitle.trim();
+    const cleanDescription = newChapterDescription.trim();
+
+    if (cleanTitle.length < 2) {
+      setNewChapterError("Informe um título para o capítulo.");
+      return;
+    }
+
+    if (!newChapterSelectedIds.length) {
+      setNewChapterError("Escolha ao menos uma memória para construir o capítulo.");
+      return;
+    }
+
+    setNewChapterCreating(true);
+    setNewChapterError(null);
+
+    try {
+      // Apenas cria o capítulo-base. Nenhuma IA é chamada nesta etapa.
+      const chapterId = await createOnServer({
+        title: cleanTitle,
+        description: cleanDescription || null,
+        body: "",
+        status: "DRAFT",
+      });
+
+      if (!chapterId) {
+        throw new Error("O capítulo não pôde ser criado.");
+      }
+
+      // Vincula as memórias escolhidas antes de abrir o Composer editorial.
+      for (const memoryId of newChapterSelectedIds) {
+        const link = await tryMany<any>([
+          () =>
+            apiRequest<any>(
+              `/api/chapters/${chapterId}/memories/${memoryId}`,
+              { method: "POST" },
+            ),
+        ]);
+
+        if (!link.ok && !isConflictAlreadyLinked(link.status, link.data)) {
+          const hint = link.status ? `HTTP ${link.status}` : "erro";
+          const msg = extractErrMsg(link.data);
+          throw new Error(
+            `O capítulo foi criado, mas a memória ${memoryId} não pôde ser vinculada (${hint})${msg ? ` — ${msg}` : ""}.`,
+          );
+        }
+      }
+
+      setNewChapterOpen(false);
+      setNewChapterTitle("");
+      setNewChapterDescription("");
+      setNewChapterSelectedIds([]);
+
+      // O autor entra no Chapter Editorial Composer já com a matéria-prima pronta.
+      window.location.assign(`/chapters?open=${chapterId}`);
+    } catch (err: any) {
+      setNewChapterError(err?.message || "Não foi possível criar este capítulo.");
+    } finally {
+      setNewChapterCreating(false);
+    }
   }
 
   function openLocalNewDraft(preset?: {
@@ -941,8 +1137,8 @@ export default function ChaptersPage() {
       const pending = pendingOpenChapterIdRef.current;
       if (pending) {
         const exists = normalized.some((c) => c.chapter_id === pending);
-        if (exists) {
-          if (!confirmIfDirty("Abrir capítulo vindo da Timeline")) {
+        if (exists || pending > 0) {
+          if (!confirmIfDirty("Abrir capítulo solicitado")) {
             setToastAuto({
               kind: "warn",
               msg: "Você está com alterações não salvas. Salve antes de abrir outro capítulo.",
@@ -1001,6 +1197,7 @@ export default function ChaptersPage() {
         : [];
       const normalized: ChapterMemoryItem[] = rawItems
         .map((m: any) => ({
+          ...m,
           memory_id: Number(m.memory_id ?? m.id),
           author_id: m.author_id != null ? Number(m.author_id) : undefined,
           title: m.title ?? null,
@@ -1118,9 +1315,9 @@ export default function ChaptersPage() {
 
       didFocusTitle.current = false;
 
-      await loadChapterMemories(chapterId);
-      await loadLatestAiSuggestion(chapterId);
       goEditMode();
+      void loadChapterMemories(chapterId);
+      void loadLatestAiSuggestion(chapterId);
     } finally {
       setLoading(false);
     }
@@ -2587,6 +2784,19 @@ export default function ChaptersPage() {
       return;
     }
 
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const requestedMode = params.get("mode");
+      const requestedId = Number(params.get("open"));
+      if (requestedMode === "edit" && Number.isFinite(requestedId) && requestedId > 0) {
+        pendingOpenChapterIdRef.current = null;
+        window.location.replace(`/chapters/${requestedId}`);
+        return;
+      }
+    } catch {
+      // mantém o carregamento normal da lista
+    }
+
     void loadList();
   }, [canUseApi]);
 
@@ -2716,6 +2926,18 @@ export default function ChaptersPage() {
     [chapterMemories],
   );
 
+  const editorialBody = stripRepeatedOpeningTitle(body, title);
+  const [editorOpeningBody, editorContinuationBody] = splitChapterBody(editorialBody);
+  const editorImages = useMemo(() => chapterMemories.map((m) => ({ memory: m, src: getChapterMemoryImage(m) })).filter((x) => !!x.src).slice(0, 3), [chapterMemories]);
+  const updateEditorialBody = (opening: string, continuation: string) => setBody(continuation.trim() ? `${opening.trimEnd()}\n\n${continuation.trimStart()}` : opening);
+
+  useEffect(() => {
+    autoSizeTextarea(ecxTitleRef.current, 72);
+    autoSizeTextarea(ecxDescriptionRef.current, 44);
+    autoSizeTextarea(ecxOpeningRef.current, 390);
+    autoSizeTextarea(ecxContinuationRef.current, 220);
+  }, [title, description, editorOpeningBody, editorContinuationBody]);
+
   return (
     <div
       style={{
@@ -2769,9 +2991,9 @@ export default function ChaptersPage() {
               <button
                 type="button"
                 style={ui.btnPrimary}
-                onClick={() => openLocalNewDraft()}
+                onClick={() => void openNewChapterComposer()}
                 disabled={loading || saving}
-                title="Criar um novo capítulo (rascunho local)"
+                title="Começar um novo capítulo"
               >
                 + Criar capítulo
               </button>
@@ -2844,8 +3066,8 @@ export default function ChaptersPage() {
               setHoverId={setHoverId}
               confirmIfDirty={confirmIfDirty}
               onOpenChapter={(chapterId) => {
-                setSelectedChapterId(chapterId);
-                void loadDetail(chapterId);
+                if (!confirmIfDirty("Abrir capítulo")) return;
+                window.location.assign(`/chapters/${chapterId}`);
               }}
             />
 
@@ -2859,8 +3081,8 @@ export default function ChaptersPage() {
               setHoverId={setHoverId}
               confirmIfDirty={confirmIfDirty}
               onOpenChapter={(chapterId) => {
-                setSelectedChapterId(chapterId);
-                void loadDetail(chapterId);
+                if (!confirmIfDirty("Abrir capítulo")) return;
+                window.location.assign(`/chapters/${chapterId}`);
               }}
               onClearFilters={() => {
                 setQ("");
@@ -2873,51 +3095,154 @@ export default function ChaptersPage() {
 
         {mode === "edit" ? (
           <>
-            <ChapterEditorCard
-              ui={ui}
-              token={token}
-              authorId={authorId}
-              openChapterId={openChapterId}
-              isNewUnsaved={isNewUnsaved}
-              versionLabel={versionLabel}
-              status={status}
-              chapterMemories={chapterMemories}
-              loadingMemories={loadingMemories}
-              createdAt={createdAt}
-              updatedAt={updatedAt}
-              publishedAt={publishedAt}
-              toast={toast}
-              showDiag={showDiag}
-              lastApiInfo={lastApiInfo}
-              isDirty={isDirty}
-              dirtyInfo={dirtyInfo}
-              loading={loading}
-              saving={saving}
-              title={title}
-              description={description}
-              body={body}
-              didFocusTitle={didFocusTitle}
-              onTitleChange={setTitle}
-              onDescriptionChange={setDescription}
-              onBodyChange={setBody}
-              onOpenPicker={() => void openPicker()}
-              onRefreshLinks={() => {
-                if (openChapterId) void loadChapterMemories(openChapterId);
-              }}
-              onSaveDraft={() => void saveDraft()}
-              onPublish={() => void publish()}
-              onUnpublish={() => void unpublish()}
-              onReloadSelected={() => void reloadSelected()}
-              onGoListMode={goListMode}
-              onOpenMemory={handleOpenMemory}
-              onEditMemory={handleEditMemory}
-              onMoveMemory={(memoryId, dir) => void moveMemory(memoryId, dir)}
-              onRemoveMemory={(memoryId) => void handleRemoveMemory(memoryId)}
-            />
+            <style>{ecxCss}</style>
+            <div style={ecx.toolbar}>
+              <button type="button" style={ui.btn} onClick={goListMode} disabled={saving}>← Capítulos</button>
+              <div style={ecx.toolbarCenter}>
+                <span style={ecx.kicker}>{status === "PUBLIC" ? "Publicado" : "Rascunho"}</span>
+                <span style={ecx.muted}>{saving ? "Salvando…" : isDirty ? "Alterações pendentes" : "Tudo salvo"}</span>
+              </div>
+              <div style={ecx.actions}>
+                <button type="button" style={ui.btn} onClick={() => void saveDraft()} disabled={loading || saving}>Salvar</button>
+                {status === "PUBLIC" ? <button type="button" style={ui.btn} onClick={() => void unpublish()} disabled={loading || saving}>Despublicar</button> : null}
+                <button type="button" style={ui.btnPrimary} onClick={() => void publish()} disabled={loading || saving}>Publicar</button>
+              </div>
+            </div>
 
+            <article style={ecx.paper}>
+              <div style={ecx.chapterLabel}>CAPÍTULO</div>
+              <textarea ref={ecxTitleRef} rows={1} className="ecx-title" value={title} onChange={(e) => setTitle(e.target.value)} onInput={(e) => autoSizeTextarea(e.currentTarget, 72)} placeholder="Título do capítulo" style={ecx.title} />
+              <section className="ecx-opening" style={ecx.opening}>
+                <div className="ecx-mosaic" style={editorImages.length ? ecx.mosaic : ecx.mosaicEmpty}>
+                  {editorImages.length ? editorImages.map(({memory, src}, index) => (
+                    <figure key={`${memory.memory_id}-${index}`} style={ecx.editorFigure}>
+                      <img src={src!} alt={memory.title || "Imagem do capítulo"} style={ecx.image} onError={(e) => { e.currentTarget.closest("figure")?.setAttribute("hidden", "true"); }} />
+                      <figcaption style={ecx.editorCaption}>{memory.title || `Memória ${memory.memory_id}`}</figcaption>
+                    </figure>
+                  )) : <><span style={ecx.emptyMark}>HDUD</span><small style={ecx.emptyText}>{loadingMemories ? "Carregando imagens…" : "As imagens das memórias aparecerão aqui."}</small></>}
+                </div>
+                <textarea ref={ecxOpeningRef} className="ecx-body" value={editorOpeningBody} onChange={(e) => updateEditorialBody(e.target.value, editorContinuationBody)} onInput={(e) => autoSizeTextarea(e.currentTarget, 390)} placeholder="Escreva sua história aqui…" style={ecx.openingText} />
+              </section>
+
+              <textarea ref={ecxContinuationRef} className="ecx-body" value={editorContinuationBody} onChange={(e) => updateEditorialBody(editorOpeningBody, e.target.value)} onInput={(e) => autoSizeTextarea(e.currentTarget, 220)} placeholder={editorOpeningBody ? "Continue a narrativa…" : ""} style={{...ecx.fullText, display: editorContinuationBody || editorialBody.length > 1100 ? "block" : "none"}} />
+
+              <footer style={ecx.editorFooter}>
+                <button type="button" style={ecx.textButton} onClick={() => void openPicker()} disabled={isNewUnsaved || saving}>+ Inserir memória</button>
+                <span>{chapterMemories.length} memória(s) · {versionLabel} · atualizado {updatedAt}</span>
+                {showDiag ? <span>{lastApiInfo} · {dirtyInfo}</span> : null}
+              </footer>
+            </article>
+
+            {toast ? <div style={{...ecx.toast, background: toast.kind === "ok" ? "rgba(52,199,89,.10)" : toast.kind === "warn" ? "rgba(255,204,0,.10)" : "rgba(255,59,48,.10)"}}>{toast.msg}</div> : null}
             {renderPendingDashboardDraftCard()}
             {renderAiSuggestionCard()}
           </>
+        ) : null}
+
+        {newChapterOpen ? (
+          <div
+            className="new-chapter-backdrop"
+            role="presentation"
+            onMouseDown={() => closeNewChapterComposer()}
+          >
+            <section
+              className="new-chapter-dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Novo Capítulo"
+              onMouseDown={(event) => event.stopPropagation()}
+            >
+              <div className="new-chapter-scroll">
+                <p className="new-chapter-kicker">NOVO CAPÍTULO</p>
+                <h2>Comece pelo capítulo que você deseja construir.</h2>
+
+                <label className="new-chapter-field">
+                  <span>Título</span>
+                  <input
+                    autoFocus
+                    value={newChapterTitle}
+                    onChange={(event) => setNewChapterTitle(event.target.value)}
+                    disabled={newChapterCreating}
+                    placeholder=""
+                  />
+                </label>
+
+                <label className="new-chapter-field">
+                  <span>Sobre o que será este capítulo?</span>
+                  <textarea
+                    value={newChapterDescription}
+                    onChange={(event) => setNewChapterDescription(event.target.value)}
+                    disabled={newChapterCreating}
+                    rows={4}
+                    placeholder=""
+                  />
+                </label>
+
+                <div className="new-chapter-memory-head">
+                  <strong>Escolha as memórias</strong>
+                  <span>Adicione ou remova memórias antes de gerar o manuscrito.</span>
+                </div>
+
+                <div className="new-chapter-memory-list">
+                  {newChapterLoadingMemories ? (
+                    <p className="new-chapter-muted">Carregando suas memórias...</p>
+                  ) : null}
+
+                  {!newChapterLoadingMemories && !newChapterMemories.length ? (
+                    <p className="new-chapter-muted">Nenhuma memória disponível.</p>
+                  ) : null}
+
+                  {newChapterMemories.map((memory) => {
+                    const checked = newChapterSelectedIds.includes(memory.memory_id);
+                    return (
+                      <label
+                        key={memory.memory_id}
+                        className={`new-chapter-memory-item${checked ? " selected" : ""}`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={newChapterCreating}
+                          onChange={() => toggleNewChapterMemory(memory.memory_id)}
+                        />
+                        <span>
+                          <strong>{memory.title || `Memória ${memory.memory_id}`}</strong>
+                          <small>● Adicionada por você</small>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+
+                {newChapterError ? (
+                  <div className="new-chapter-error">{newChapterError}</div>
+                ) : null}
+              </div>
+
+              <footer className="new-chapter-actions">
+                <button
+                  type="button"
+                  className="new-chapter-secondary"
+                  disabled={newChapterCreating}
+                  onClick={closeNewChapterComposer}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  className="new-chapter-primary"
+                  disabled={
+                    newChapterCreating ||
+                    newChapterTitle.trim().length < 2 ||
+                    !newChapterSelectedIds.length
+                  }
+                  onClick={() => void createChapterFromComposer()}
+                >
+                  {newChapterCreating ? "Criando..." : "Continuar para o manuscrito"}
+                </button>
+              </footer>
+            </section>
+          </div>
         ) : null}
 
         <MemoryPickerModal
@@ -2951,3 +3276,54 @@ export default function ChaptersPage() {
     </div>
   );
 }
+
+
+const ecxCss = `
+  .new-chapter-backdrop{position:fixed;inset:0;z-index:12000;background:rgba(34,29,22,.34);backdrop-filter:blur(4px);display:grid;place-items:center;padding:24px;box-sizing:border-box}
+  .new-chapter-dialog{width:min(760px,calc(100vw - 48px));max-height:calc(100vh - 48px);background:#fffdf9;border:1px solid rgba(48,42,34,.12);border-radius:24px;box-shadow:0 30px 90px rgba(55,44,31,.26);display:flex;flex-direction:column;overflow:hidden;color:#101b31;font-family:Inter,system-ui,sans-serif}
+  .new-chapter-scroll{padding:38px 42px 24px;overflow:auto}
+  .new-chapter-kicker{margin:0;color:#a66c16;font-size:12px;letter-spacing:.13em;text-transform:uppercase;font-weight:800}
+  .new-chapter-dialog h2{margin:12px 0 28px;font-family:Georgia,"Times New Roman",serif;font-size:clamp(38px,5vw,54px);line-height:.98;letter-spacing:-.025em;font-weight:600;max-width:620px}
+  .new-chapter-field{display:block;margin-top:22px}
+  .new-chapter-field>span,.new-chapter-memory-head strong{display:block;font-family:Georgia,"Times New Roman",serif;font-size:18px;font-weight:700;margin-bottom:10px}
+  .new-chapter-field input,.new-chapter-field textarea{width:100%;box-sizing:border-box;border:1px solid rgba(48,42,34,.18);border-radius:13px;background:#fff;padding:15px 16px;font:16px/1.5 Georgia,"Times New Roman",serif;color:#101b31;outline:none}
+  .new-chapter-field input:focus,.new-chapter-field textarea:focus{border-color:rgba(166,108,22,.55);box-shadow:0 0 0 3px rgba(166,108,22,.08)}
+  .new-chapter-memory-head{margin-top:26px}.new-chapter-memory-head strong{margin-bottom:4px}.new-chapter-memory-head span{display:block;color:#707681;font-family:Georgia,"Times New Roman",serif;font-size:15px}
+  .new-chapter-memory-list{margin-top:13px;border-top:1px solid rgba(48,42,34,.12);border-bottom:1px solid rgba(48,42,34,.12);max-height:310px;overflow:auto}
+  .new-chapter-memory-item{display:flex;gap:14px;align-items:flex-start;padding:14px 9px;border-bottom:1px solid rgba(48,42,34,.08);cursor:pointer;background:transparent;transition:background .15s}
+  .new-chapter-memory-item:last-child{border-bottom:0}.new-chapter-memory-item:hover,.new-chapter-memory-item.selected{background:rgba(166,108,22,.045)}
+  .new-chapter-memory-item input{margin-top:4px}.new-chapter-memory-item>span{min-width:0}.new-chapter-memory-item strong{display:block;font-family:Georgia,"Times New Roman",serif;font-size:17px}.new-chapter-memory-item small{display:block;margin-top:4px;color:#737985;font-size:12px}
+  .new-chapter-muted{padding:16px 8px;color:#737985}.new-chapter-error{margin-top:14px;padding:11px 13px;border-radius:10px;background:#fff0ee;border:1px solid #f3c4bf;color:#9b3028;font-size:13px;font-weight:700}
+  .new-chapter-actions{display:flex;justify-content:flex-end;gap:10px;padding:17px 24px;border-top:1px solid rgba(48,42,34,.1);background:#fffaf4}
+  .new-chapter-actions button{border-radius:12px;padding:11px 16px;font-weight:800;cursor:pointer}.new-chapter-actions button:disabled{opacity:.5;cursor:not-allowed}
+  .new-chapter-secondary{border:1px solid rgba(48,42,34,.14);background:#fff;color:#273247}.new-chapter-primary{border:1px solid #14213a;background:#14213a;color:#fff}
+  .ecx-title, .ecx-description, .ecx-body { width:100%; border:0 !important; outline:none !important; box-shadow:none !important; background:transparent !important; color:inherit; box-sizing:border-box; overflow:hidden; resize:none; }
+  .ecx-title { white-space:pre-wrap; overflow-wrap:anywhere; }
+  .ecx-body { white-space:pre-wrap; }
+  @media (max-width:760px){ .ecx-opening{grid-template-columns:1fr !important}.ecx-mosaic{min-height:300px !important}.ecx-title{font-size:42px !important} }
+`;
+
+const ecx: Record<string, React.CSSProperties> = {
+  toolbar: { display:"grid", gridTemplateColumns:"auto 1fr auto", alignItems:"center", gap:14, position:"relative", zIndex:2, padding:"12px 0 18px", background:"transparent" },
+  toolbarCenter: { display:"flex", justifyContent:"center", gap:12, alignItems:"center" },
+  kicker: { fontSize:11, letterSpacing:1.5, textTransform:"uppercase", opacity:.62 },
+  muted: { fontSize:12, opacity:.46 },
+  actions: { display:"flex", gap:8, alignItems:"center" },
+  paper: { width:"100%", maxWidth:1080, margin:"8px auto 42px", padding:"clamp(34px, 6vw, 80px)", background:"var(--hdud-surface, #fffdf8)", boxShadow:"0 24px 70px rgba(36,29,20,.10)", boxSizing:"border-box", borderRadius:4 },
+  chapterLabel: { fontSize:11, fontWeight:800, letterSpacing:3, opacity:.44, marginBottom:22 },
+  title: { minHeight:72, resize:"none", overflow:"hidden", fontFamily:"Georgia, 'Times New Roman', serif", fontSize:"clamp(46px, 7vw, 80px)", fontWeight:500, lineHeight:1.02, letterSpacing:-2.1, padding:0 },
+  description: { minHeight:44, resize:"none", fontFamily:"Georgia, 'Times New Roman', serif", fontSize:20, lineHeight:1.55, opacity:.66, padding:0, marginTop:16 },
+  opening: { display:"grid", gridTemplateColumns:"minmax(320px,.92fr) minmax(0,1.08fr)", gap:"clamp(24px,3.6vw,44px)", alignItems:"start", marginTop:42 },
+  mosaic: { display:"flex", flexDirection:"column", gap:14, minHeight:390 },
+  mosaicEmpty: { minHeight:390, display:"flex", flexDirection:"column", justifyContent:"center", alignItems:"center", textAlign:"center", gap:10, border:"1px solid rgba(80,62,38,.12)", background:"linear-gradient(145deg,rgba(185,157,105,.16),rgba(255,255,255,.2))" },
+  editorFigure: { margin:0, borderRadius:12, overflow:"hidden", background:"rgba(50,40,30,.04)", boxShadow:"0 10px 24px rgba(36,29,20,.08)" },
+  image: { width:"100%", height:180, objectFit:"cover", display:"block" },
+  editorCaption: { padding:"8px 10px", fontFamily:"Georgia, 'Times New Roman', serif", fontSize:11, lineHeight:1.35, opacity:.58 },
+  emptyMark: { fontFamily:"Georgia, 'Times New Roman', serif", fontSize:34, letterSpacing:5, opacity:.65 },
+  emptyText: { maxWidth:220, lineHeight:1.5, opacity:.48 },
+  openingText: { minHeight:390, resize:"none", overflow:"hidden", fontFamily:"Georgia, 'Times New Roman', serif", fontSize:20, lineHeight:1.86, padding:0, whiteSpace:"pre-wrap" },
+  fullText: { minHeight:360, resize:"none", overflow:"hidden", fontFamily:"Georgia, 'Times New Roman', serif", fontSize:20, lineHeight:1.86, padding:0, marginTop:28, whiteSpace:"pre-wrap" },
+  editorFooter: { display:"flex", flexWrap:"wrap", justifyContent:"space-between", gap:12, marginTop:48, paddingTop:18, borderTop:"1px solid rgba(80,62,38,.10)", fontSize:12, opacity:.55 },
+  textButton: { border:0, background:"transparent", cursor:"pointer", color:"inherit", fontWeight:700, padding:0 },
+  toast: { maxWidth:1080, margin:"-28px auto 24px", padding:12, borderRadius:10, fontSize:13 },
+};

@@ -3,6 +3,7 @@
 import React, { useMemo, type CSSProperties } from "react";
 import { useHdudTheme, type HdudPalette } from "../theme/ThemeProvider";
 
+import { IdentityPage } from "../components/identity";
 type LegacyTheme = "light" | "dark";
 
 type Props = {
@@ -10,17 +11,78 @@ type Props = {
   onThemeChange?: (next: LegacyTheme) => void;
 };
 
+type PaletteMeta = {
+  tone: string;
+  label: string;
+  description: string;
+  icon: string;
+};
+
 function paletteToLegacyTheme(p: HdudPalette): LegacyTheme {
   return p === "noturno" ? "dark" : "light";
 }
 
-function paletteTone(id: HdudPalette): string {
-  if (id === "jardim-vivo") return "Orgânico";
-  if (id === "editorial") return "Legado";
-  if (id === "noturno") return "Profundo";
-  if (id === "aurora") return "Sensível";
-  if (id === "terra") return "Ancestral";
-  return "HDUD";
+function getPaletteMeta(id: HdudPalette, fallbackLabel: string, fallbackDescription: string): PaletteMeta {
+  if (id === "origem") {
+    return {
+      tone: "Origem",
+      label: "Origem",
+      icon: "✦",
+      description: "A atmosfera oficial da HDUD. Onde cada memória encontra seu primeiro capítulo.",
+    };
+  }
+
+  if (id === "jardim-vivo") {
+    return {
+      tone: "Orgânico",
+      label: "Jardim Vivo",
+      icon: "🌿",
+      description: "Humano, orgânico, calor inteligente. Memórias que florescem com presença.",
+    };
+  }
+
+  if (id === "editorial") {
+    return {
+      tone: "Legado",
+      label: "Editorial",
+      icon: "📖",
+      description: "Livro, manuscrito e leitura longa premium. A mesa de escrita da HDUD.",
+    };
+  }
+
+  if (id === "aurora") {
+    return {
+      tone: "Sensível",
+      label: "Aurora",
+      icon: "🌅",
+      description: "Criativo, sensível e narrativo. A luz emocional da jornada do autor.",
+    };
+  }
+
+  if (id === "terra") {
+    return {
+      tone: "Ancestral",
+      label: "Terra",
+      icon: "🌍",
+      description: "Raiz, cultura e ancestralidade. A força da origem que permanece.",
+    };
+  }
+
+  if (id === "noturno") {
+    return {
+      tone: "Profundo",
+      label: "Noturno",
+      icon: "🌌",
+      description: "Profundo, intelectual e contemplativo. Uma biblioteca viva em azul profundo.",
+    };
+  }
+
+  return {
+    tone: "HDUD",
+    label: fallbackLabel,
+    icon: "✦",
+    description: fallbackDescription,
+  };
 }
 
 const pageShellStyle: CSSProperties = {
@@ -116,7 +178,9 @@ export default function SettingsPage({ theme, onThemeChange }: Props) {
   }, [theme, effectivePalette]);
 
   const activePaletteLabel = useMemo(() => {
-    return palettes.find((p) => p.id === effectivePalette)?.label || effectivePalette;
+    const selected = palettes.find((p) => p.id === effectivePalette);
+    if (!selected) return effectivePalette;
+    return getPaletteMeta(selected.id, selected.label, selected.description).label;
   }, [palettes, effectivePalette]);
 
   const handlePaletteChange = (next: HdudPalette) => {
@@ -129,14 +193,24 @@ export default function SettingsPage({ theme, onThemeChange }: Props) {
 
   const handleLegacyToggle = () => {
     const nextLegacy: LegacyTheme = effectiveLegacyTheme === "dark" ? "light" : "dark";
-    const nextPalette: HdudPalette = nextLegacy === "dark" ? "noturno" : "jardim-vivo";
+    const nextPalette: HdudPalette = nextLegacy === "dark" ? "noturno" : "origem";
     handlePaletteChange(nextPalette);
   };
 
   const isDarkActive = paletteToLegacyTheme(effectivePalette) === "dark";
 
+  const orderedPalettes = useMemo(() => {
+    const order: HdudPalette[] = ["origem", "jardim-vivo", "editorial", "aurora", "terra", "noturno"];
+    return [...palettes].sort((a, b) => {
+      const ai = order.indexOf(a.id);
+      const bi = order.indexOf(b.id);
+
+      return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
+    });
+  }, [palettes]);
+
   return (
-    <div className="hdud-page" style={pageShellStyle}>
+    <IdentityPage style={pageShellStyle}>
       <div style={pageAtmosphereStyle}>
         <div
           style={{
@@ -222,7 +296,7 @@ export default function SettingsPage({ theme, onThemeChange }: Props) {
                   minWidth: 170,
                 }}
               >
-                <span style={{ ...mutedTextStyle, fontSize: 12, fontWeight: 850 }}>Paleta ativa</span>
+                <span style={{ ...mutedTextStyle, fontSize: 12, fontWeight: 850 }}>Atmosfera ativa</span>
 
                 <strong
                   style={{
@@ -327,19 +401,20 @@ export default function SettingsPage({ theme, onThemeChange }: Props) {
                     backdropFilter: "blur(8px)",
                   }}
                 >
-                  {palettes.length} paletas
+                  {palettes.length} atmosferas
                 </span>
               </div>
 
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                  gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
                   gap: 12,
                 }}
               >
-                {palettes.map((p) => {
+                {orderedPalettes.map((p) => {
                   const active = p.id === effectivePalette;
+                  const meta = getPaletteMeta(p.id, p.label, p.description);
 
                   return (
                     <button
@@ -373,7 +448,7 @@ export default function SettingsPage({ theme, onThemeChange }: Props) {
                       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
                         <div style={{ display: "grid", gap: 5 }}>
                           <span style={{ fontSize: 12, color: "var(--hdud-muted)", fontWeight: 900 }}>
-                            {paletteTone(p.id)}
+                            {meta.tone}
                           </span>
 
                           <strong
@@ -382,7 +457,7 @@ export default function SettingsPage({ theme, onThemeChange }: Props) {
                               letterSpacing: "-0.025em",
                             }}
                           >
-                            {p.label}
+                            {meta.label}
                           </strong>
                         </div>
 
@@ -397,14 +472,15 @@ export default function SettingsPage({ theme, onThemeChange }: Props) {
                               background: "color-mix(in srgb, var(--hdud-surface) 94%, transparent)",
                               boxShadow:
                                 "0 10px 30px color-mix(in srgb, var(--hdud-accent-bg) 16%, transparent)",
+                              whiteSpace: "nowrap",
                             }}
                           >
-                            Ativa
+                            {p.id === "origem" ? "Atmosfera oficial" : "Em uso"}
                           </span>
                         ) : null}
                       </div>
 
-                      <span style={{ ...mutedTextStyle, fontSize: 12.5 }}>{p.description}</span>
+                      <span style={{ ...mutedTextStyle, fontSize: 12.5 }}>{meta.description}</span>
 
                       <div
                         aria-hidden="true"
@@ -499,7 +575,7 @@ export default function SettingsPage({ theme, onThemeChange }: Props) {
                           "0 12px 30px color-mix(in srgb, var(--hdud-accent-bg) 10%, transparent)",
                       }}
                     >
-                      {isDarkActive ? "Usar Light" : "Usar Dark"}
+                      {isDarkActive ? "Usar claro" : "Usar noturno"}
                     </button>
                   </div>
                 </div>
@@ -563,6 +639,6 @@ export default function SettingsPage({ theme, onThemeChange }: Props) {
           </aside>
         </main>
       </div>
-    </div>
+    </IdentityPage>
   );
 }

@@ -4,16 +4,28 @@ import { useNavigate } from "react-router-dom";
 
 type Props = {
   open: boolean;
-  type: "PLAN_AUDIO_LIMIT_EXCEEDED" | "PLAN_MONTHLY_LIMIT_EXCEEDED" | null;
+  type: "PLAN_AUDIO_LIMIT_EXCEEDED" | "PLAN_MONTHLY_LIMIT_EXCEEDED" | "AI_EXTERNAL_BUDGET_EXHAUSTED" | null;
   detail?: string;
   onClose: () => void;
 };
 
 function getCommercialCopy(
-  type: "PLAN_AUDIO_LIMIT_EXCEEDED" | "PLAN_MONTHLY_LIMIT_EXCEEDED",
+  type: "PLAN_AUDIO_LIMIT_EXCEEDED" | "PLAN_MONTHLY_LIMIT_EXCEEDED" | "AI_EXTERNAL_BUDGET_EXHAUSTED",
   detail?: string
 ) {
   const isAudio = type === "PLAN_AUDIO_LIMIT_EXCEEDED";
+  const isExternalAI = type === "AI_EXTERNAL_BUDGET_EXHAUSTED";
+
+  if (isExternalAI) {
+    return {
+      badge: "Limite de IA atingido",
+      title: "O processamento externo deste ciclo foi encerrado",
+      description: detail || "Seu plano atingiu a franquia configurada para operações que usam IA externa.",
+      highlight: "Salvar, navegar, aprovar e usar os motores locais da HDUD continuam disponíveis.",
+      primaryLabel: "Ver Plano & Uso",
+      secondaryLabel: "Ver planos",
+    };
+  }
 
   if (isAudio) {
     return {
@@ -150,7 +162,7 @@ export default function QuotaModal({ open, type, detail, onClose }: Props) {
               type="button"
               onClick={() => {
                 onClose();
-                nav("/plans?intent=upgrade&source=quota");
+                nav(type === "AI_EXTERNAL_BUDGET_EXHAUSTED" ? "/plans?source=ai-limit" : "/plans?intent=upgrade&source=quota");
               }}
               style={{
                 width: "100%",
@@ -172,7 +184,7 @@ export default function QuotaModal({ open, type, detail, onClose }: Props) {
               type="button"
               onClick={() => {
                 onClose();
-                nav("/plans?intent=credits&source=quota");
+                nav(type === "AI_EXTERNAL_BUDGET_EXHAUSTED" ? "/plans?intent=upgrade&source=ai-limit" : "/plans?intent=credits&source=quota");
               }}
               style={{
                 width: "100%",

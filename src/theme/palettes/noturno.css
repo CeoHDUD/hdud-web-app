@@ -1,0 +1,39 @@
+/* C:\HDUD_DATA\hdud-web-app\src\theme\palettes\noturno.css */
+
+/* Paleta 6 — NOTURNO */
+html[data-hdud-palette="noturno"] {
+  color-scheme: dark;
+
+  --hdud-bg: #081a30;
+  --hdud-surface: color-mix(in srgb, rgba(13, 31, 54, 0.92) 100%, transparent);
+  --hdud-surface-2: color-mix(in srgb, rgba(20, 42, 68, 0.88) 100%, transparent);
+  --hdud-card: var(--hdud-surface);
+
+  --hdud-text: rgba(255, 253, 248, 0.94);
+  --hdud-muted: rgba(255, 253, 248, 0.62);
+  --hdud-border: rgba(255, 253, 248, 0.12);
+  --hdud-hover: rgba(255, 253, 248, 0.06);
+
+  --hdud-accent-bg: rgba(200, 154, 71, 0.18);
+  --hdud-accent-border: rgba(200, 154, 71, 0.40);
+  --hdud-primary-bg: rgba(200, 154, 71, 0.94);
+  --hdud-primary-text: #081a30;
+  --hdud-focus: rgba(200, 154, 71, 0.60);
+
+  --hdud-success-bg: rgba(105, 160, 215, 0.15);
+  --hdud-success-border: rgba(105, 160, 215, 0.32);
+  --hdud-warn-bg: rgba(200, 154, 71, 0.16);
+  --hdud-warn-border: rgba(200, 154, 71, 0.34);
+  --hdud-danger-bg: rgba(255, 90, 120, 0.16);
+  --hdud-danger-border: rgba(255, 90, 120, 0.34);
+
+  --hdud-shadow-0: 0 0 0 rgba(0,0,0,0);
+  --hdud-shadow-1: 0 14px 30px rgba(0, 0, 0, 0.32);
+  --hdud-shadow-2: 0 22px 60px rgba(0, 0, 0, 0.42);
+  --hdud-shadow-3: 0 40px 140px rgba(0, 0, 0, 0.56);
+
+  --hdud-light-narrative: radial-gradient(720px 360px at 50% 0%, rgba(200,154,71,.08), transparent 72%);
+  --hdud-scrollbar-thumb: color-mix(in srgb, rgba(255, 255, 255, 0.62) 38%, transparent);
+  --hdud-scrollbar-thumb-hover: color-mix(in srgb, rgba(255, 255, 255, 0.62) 58%, transparent);
+}
+

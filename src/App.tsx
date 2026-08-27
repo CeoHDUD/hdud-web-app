@@ -4,20 +4,40 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Routes, Route, Navigate, Outlet, useLocation } from "react-router-dom";
 
 import Login from "./auth/Login";
+import AdminLogin from "./auth/AdminLogin";
 import Signup from "./auth/Signup";
+import ForgotPasswordPage from "./auth/ForgotPasswordPage";
 import MemoriesPage from "./memories/MemoriesPage";
 import MemoryDetailPage from "./memories/MemoryDetailPage";
+import MemoryComposerPage from "./memories/MemoryComposerPage";
 
 import AppShell from "./layouts/AppShell";
+import AdminShell from "./admin/AdminShell";
+import AdminPlansPage from "./admin/AdminPlansPage";
+import AdminCampaignsPage from "./admin/AdminCampaignsPage";
+import AdminAdsPage from "./admin/AdminAdsPage";
+import AdminAIGovernancePage from "./admin/AdminAIGovernancePage";
+import AdminMetricsPage from "./admin/AdminMetricsPage";
+import AdminOperatorsPage from "./admin/AdminOperatorsPage";
+import { canAccessAdminPathFromStorage, firstAdminPathFromStorage } from "./admin/adminNavigation";
 
 import DashboardPage from "./pages/DashboardPage";
 import FeedPage from "./pages/FeedPage";
+import AuthorProfilePage from "./pages/AuthorProfilePage";
 import ChaptersPage from "./pages/ChaptersPage";
+import ChaptersListPage from "./pages/ChaptersListPage";
+import ChapterEditorPage from "./pages/ChapterEditorPage";
+import StoryEditorialPage from "./pages/StoryEditorialPage";
+import BooksPage from "./pages/BooksPage";
 import TimelinePage from "./pages/TimelinePage";
 import ProfilePage from "./pages/ProfilePage";
 import SettingsPage from "./pages/SettingsPage";
 import NetworkPage from "./pages/NetworkPage";
+import MessagesPage from "./pages/MessagesPage";
+import ConversationPage from "./pages/ConversationPage";
+import NotificationPage from "./pages/NotificationPage";
 import PlansPage from "./pages/PlansPage";
+import StoriesPage from "./pages/StoriesPage";
 import { AuthProvider } from "./context/AuthContext";
 
 import QuotaModal from "./components/quota/QuotaModal";
@@ -29,6 +49,9 @@ import {
   setSessionExpiredNotice,
 } from "./lib/api";
 
+import CognitiveProfilePage from "./pages/CognitiveProfilePage";
+import LifeTimelinePage from "./pages/LifeTimelinePage";
+
 function getTokenFromStorage(): string | null {
   return (
     localStorage.getItem("hdud_access_token") ||
@@ -36,6 +59,28 @@ function getTokenFromStorage(): string | null {
     localStorage.getItem("access_token") ||
     localStorage.getItem("token")
   );
+}
+
+function getSessionContextFromStorage(): string {
+  try {
+    // O JWT emitido pelo backend é a fonte primária para separar AUTHOR de OPERATOR.
+    // Isso impede que profile/localStorage antigo faça um operador cair no shell de autor.
+    const token = getTokenFromStorage();
+    if (token) {
+      const jwtContext = String((decodeJwtPayload(token) as any)?.session_context || "")
+        .trim()
+        .toUpperCase();
+      if (jwtContext) return jwtContext;
+    }
+
+    const direct = String(localStorage.getItem("HDUD_SESSION_CONTEXT") || "").trim().toUpperCase();
+    if (direct) return direct;
+    const raw = localStorage.getItem("HDUD_PROFILE");
+    if (!raw) return "";
+    return String(JSON.parse(raw)?.session_context || "").trim().toUpperCase();
+  } catch {
+    return "";
+  }
 }
 
 function setTokenToStorage(accessToken: string) {
@@ -61,29 +106,11 @@ function clearHdudSession() {
     "user_id",
     "email",
     "HDUD_PROFILE",
+    "HDUD_SESSION_CONTEXT",
     "HDUD_DIRTY",
   ];
 
   for (const k of keys) localStorage.removeItem(k);
-}
-
-function setAfterLoginPath(path: string, reason?: string) {
-  try {
-    const p = String(path || "").trim();
-    if (p) sessionStorage.setItem("hdud_after_login_path", p);
-    if (reason) sessionStorage.setItem("hdud_login_reason", reason);
-  } catch {}
-}
-
-function consumeAfterLoginPath(): string | null {
-  try {
-    const p = sessionStorage.getItem("hdud_after_login_path");
-    if (p) sessionStorage.removeItem("hdud_after_login_path");
-    sessionStorage.removeItem("hdud_login_reason");
-    return p || null;
-  } catch {
-    return null;
-  }
 }
 
 function clearAfterLoginPath() {
@@ -94,17 +121,16 @@ function clearAfterLoginPath() {
 }
 
 function redirectToLogin(reason?: string) {
+  const loginPath = getSessionContextFromStorage() === "OPERATOR" ? "/login/admin" : "/login";
   try {
-    setAfterLoginPath(
-      window.location.pathname + window.location.search + window.location.hash,
-      reason
-    );
+    clearAfterLoginPath();
+    if (reason) sessionStorage.setItem("hdud_login_reason", reason);
   } catch {}
 
   try {
-    window.location.assign("/login");
+    window.location.assign(loginPath);
   } catch {
-    window.location.href = "/login";
+    window.location.href = loginPath;
   }
 }
 
@@ -171,20 +197,132 @@ type DirtyState = {
   source?: string;
 };
 
-type LoginOptions = {
-  forceDashboard?: boolean;
-};
-
 type QuotaModalState = {
   open: boolean;
-  type: "PLAN_AUDIO_LIMIT_EXCEEDED" | "PLAN_MONTHLY_LIMIT_EXCEEDED" | null;
+  type: "PLAN_AUDIO_LIMIT_EXCEEDED" | "PLAN_MONTHLY_LIMIT_EXCEEDED" | "AI_EXTERNAL_BUDGET_EXHAUSTED" | null;
   detail?: string;
 };
+
+
+type GlobalHesStateProps = {
+  title?: string;
+  subtitle?: string;
+  tone?: "loading" | "unauthorized" | "empty" | "offline" | "error";
+};
+
+function GlobalHesState({
+  title = "Preparando sua experiência...",
+  subtitle = "Organizando sua sessão e abrindo a plataforma com segurança.",
+  tone = "loading",
+}: GlobalHesStateProps) {
+  const icon =
+    tone === "unauthorized"
+      ? "↻"
+      : tone === "offline"
+        ? "⌁"
+        : tone === "error"
+          ? "!"
+          : tone === "empty"
+            ? "✦"
+            : "✦";
+
+  return (
+    <div
+      style={{
+        minHeight: "100vh",
+        display: "grid",
+        placeItems: "center",
+        background:
+          "radial-gradient(820px 420px at 12% 0%, color-mix(in srgb, var(--hdud-accent-bg) 58%, transparent), transparent 66%), radial-gradient(720px 380px at 92% 12%, color-mix(in srgb, var(--hdud-warn-bg) 28%, transparent), transparent 70%), var(--hdud-bg)",
+        color: "var(--hdud-text)",
+        fontFamily: "inherit",
+        padding: 24,
+        boxSizing: "border-box",
+      }}
+    >
+      <div
+        role={tone === "error" ? "alert" : "status"}
+        aria-live={tone === "loading" ? "polite" : "assertive"}
+        style={{
+          width: "min(100%, 460px)",
+          position: "relative",
+          overflow: "hidden",
+          borderRadius: 28,
+          border:
+            "1px solid color-mix(in srgb, var(--hdud-border) 78%, transparent)",
+          background:
+            "linear-gradient(180deg, color-mix(in srgb, var(--hdud-surface) 96%, transparent), color-mix(in srgb, var(--hdud-surface-2) 98%, transparent))",
+          boxShadow:
+            "0 28px 90px color-mix(in srgb, var(--hdud-shadow-2) 22%, transparent), inset 0 1px 0 rgba(255,255,255,0.28)",
+          backdropFilter: "blur(16px)",
+          padding: 28,
+          textAlign: "center",
+        }}
+      >
+        <div
+          aria-hidden
+          style={{
+            position: "absolute",
+            inset: 0,
+            background:
+              "radial-gradient(460px 180px at 50% 0%, color-mix(in srgb, var(--hdud-accent-bg) 34%, transparent), transparent 72%)",
+            pointerEvents: "none",
+          }}
+        />
+
+        <div style={{ position: "relative", zIndex: 1, display: "grid", gap: 12 }}>
+          <div
+            style={{
+              width: 48,
+              height: 48,
+              margin: "0 auto",
+              borderRadius: 18,
+              display: "grid",
+              placeItems: "center",
+              border: "1px solid var(--hdud-accent-border)",
+              background: "color-mix(in srgb, var(--hdud-accent-bg) 82%, transparent)",
+              boxShadow:
+                "0 16px 42px color-mix(in srgb, var(--hdud-accent-bg) 32%, transparent)",
+              fontSize: 20,
+              fontWeight: 950,
+            }}
+          >
+            {icon}
+          </div>
+
+          <div
+            style={{
+              fontSize: 17,
+              lineHeight: 1.2,
+              fontWeight: 950,
+              letterSpacing: "-0.04em",
+            }}
+          >
+            {title}
+          </div>
+
+          <div
+            style={{
+              maxWidth: 340,
+              margin: "0 auto",
+              fontSize: 13,
+              lineHeight: 1.55,
+              fontWeight: 700,
+              color: "var(--hdud-muted)",
+            }}
+          >
+            {subtitle}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 type ProtectedAppAreaProps = {
   bootstrapped: boolean;
   isAuthed: boolean;
-  onLogout: () => void;
+  onLogout: (target?: string) => void;
 };
 
 function ProtectedAppArea({
@@ -196,30 +334,7 @@ function ProtectedAppArea({
 
   if (!bootstrapped) {
     return (
-      <div
-        style={{
-          minHeight: "100vh",
-          display: "grid",
-          placeItems: "center",
-          background: "#f5f1e8",
-          color: "#111827",
-          fontFamily: "inherit",
-        }}
-      >
-        <div
-          style={{
-            padding: 24,
-            borderRadius: 20,
-            background: "#ffffff",
-            border: "1px solid #e5e7eb",
-            boxShadow: "0 18px 40px rgba(15,23,42,0.08)",
-            fontWeight: 800,
-            fontSize: 14,
-          }}
-        >
-          Preparando sua experiência...
-        </div>
-      </div>
+      <GlobalHesState />
     );
   }
 
@@ -233,11 +348,35 @@ function ProtectedAppArea({
     );
   }
 
+  if (getSessionContextFromStorage() === "OPERATOR") {
+    return <Navigate to={firstAdminPathFromStorage()} replace />;
+  }
+
   return (
     <AppShell onLogout={onLogout}>
       <Outlet />
     </AppShell>
   );
+}
+
+function ProtectedAdminArea({
+  bootstrapped,
+  isAuthed,
+  onLogout,
+}: ProtectedAppAreaProps) {
+  const location = useLocation();
+  const sessionContext = getSessionContextFromStorage();
+
+  if (!bootstrapped) return <GlobalHesState />;
+  if (!isAuthed || sessionContext !== "OPERATOR") {
+    return <Navigate to="/login/admin" replace state={{ from: location.pathname }} />;
+  }
+
+  if (!canAccessAdminPathFromStorage(location.pathname)) {
+    return <Navigate to={firstAdminPathFromStorage()} replace />;
+  }
+
+  return <AdminShell onLogout={onLogout} onSwitchOperator={() => onLogout("/login/admin")} />;
 }
 
 export default function App() {
@@ -348,54 +487,23 @@ export default function App() {
     setBootstrapped(true);
   }, []);
 
-  function handleLoggedIn(accessToken: string, options?: LoginOptions) {
+  function handleLoggedIn(accessToken: string, target = "/dashboard") {
     setTokenToStorage(accessToken);
     setToken(accessToken);
+    clearAfterLoginPath();
 
     try {
       window.dispatchEvent(new Event("hdud:auth-changed"));
     } catch {}
 
-    const forceDashboard = !!options?.forceDashboard;
-
-    if (forceDashboard) {
-      clearAfterLoginPath();
-      try {
-        window.location.assign("/dashboard");
-        return;
-      } catch {}
-    }
-
-    const after = consumeAfterLoginPath();
-    const p = String(after || "").trim();
-
-    const isChapters =
-      p === "/chapters" ||
-      p.startsWith("/chapters?") ||
-      p.startsWith("/chapters#") ||
-      p.startsWith("/chapters/");
-
-    const isLoginish =
-      p === "/login" ||
-      p.startsWith("/login?") ||
-      p.startsWith("/login#") ||
-      p === "/signup" ||
-      p.startsWith("/signup?") ||
-      p.startsWith("/signup#");
-
-    if (p && !isChapters && !isLoginish) {
-      try {
-        window.location.assign(p);
-        return;
-      } catch {}
-    }
-
     try {
-      window.location.assign("/dashboard");
-    } catch {}
+      window.location.assign(target);
+    } catch {
+      window.location.href = target;
+    }
   }
 
-  function handleLogout() {
+  function handleLogout(target = "/login") {
     if (isDirtyNow()) {
       const ok = confirmLeave("Você tem alterações não salvas. Deseja sair mesmo assim?");
       if (!ok) return;
@@ -411,7 +519,11 @@ export default function App() {
         window.dispatchEvent(new Event("hdud:auth-changed"));
       } catch {}
     } finally {
-      redirectToLogin("logout");
+      try {
+        window.location.assign(target);
+      } catch {
+        window.location.href = target;
+      }
     }
   }
 
@@ -555,34 +667,24 @@ export default function App() {
             path="/login"
             element={
               !bootstrapped ? (
-                <div
-                  style={{
-                    minHeight: "100vh",
-                    display: "grid",
-                    placeItems: "center",
-                    background: "#f5f1e8",
-                    color: "#111827",
-                    fontFamily: "inherit",
-                  }}
-                >
-                  <div
-                    style={{
-                      padding: 24,
-                      borderRadius: 20,
-                      background: "#ffffff",
-                      border: "1px solid #e5e7eb",
-                      boxShadow: "0 18px 40px rgba(15,23,42,0.08)",
-                      fontWeight: 800,
-                      fontSize: 14,
-                    }}
-                  >
-                    Preparando sua experiência...
-                  </div>
-                </div>
+                <GlobalHesState />
               ) : isAuthed ? (
-                <Navigate to="/dashboard" replace />
+                <Navigate to={getSessionContextFromStorage() === "OPERATOR" ? firstAdminPathFromStorage() : "/dashboard"} replace />
               ) : (
-                <Login onLoggedIn={(accessToken) => handleLoggedIn(accessToken)} />
+                <Login onLoggedIn={(accessToken, target) => handleLoggedIn(accessToken, target || "/dashboard")} />
+              )
+            }
+          />
+
+          <Route
+            path="/login/admin"
+            element={
+              !bootstrapped ? (
+                <GlobalHesState />
+              ) : isAuthed && getSessionContextFromStorage() === "OPERATOR" ? (
+                <Navigate to={firstAdminPathFromStorage()} replace />
+              ) : (
+                <AdminLogin onLoggedIn={(accessToken, target) => handleLoggedIn(accessToken, target || firstAdminPathFromStorage())} />
               )
             }
           />
@@ -591,41 +693,44 @@ export default function App() {
             path="/signup"
             element={
               !bootstrapped ? (
-                <div
-                  style={{
-                    minHeight: "100vh",
-                    display: "grid",
-                    placeItems: "center",
-                    background: "#f5f1e8",
-                    color: "#111827",
-                    fontFamily: "inherit",
-                  }}
-                >
-                  <div
-                    style={{
-                      padding: 24,
-                      borderRadius: 20,
-                      background: "#ffffff",
-                      border: "1px solid #e5e7eb",
-                      boxShadow: "0 18px 40px rgba(15,23,42,0.08)",
-                      fontWeight: 800,
-                      fontSize: 14,
-                    }}
-                  >
-                    Preparando sua experiência...
-                  </div>
-                </div>
+                <GlobalHesState />
               ) : isAuthed ? (
                 <Navigate to="/dashboard" replace />
               ) : (
-                <Signup
-                  onLoggedIn={(accessToken) =>
-                    handleLoggedIn(accessToken, { forceDashboard: true })
-                  }
-                />
+                <Signup onLoggedIn={(accessToken) => handleLoggedIn(accessToken)} />
               )
             }
           />
+
+          <Route
+            path="/forgot-password"
+            element={
+              !bootstrapped ? (
+                <GlobalHesState />
+              ) : isAuthed ? (
+                <Navigate to="/dashboard" replace />
+              ) : (
+                <ForgotPasswordPage />
+              )
+            }
+          />
+
+          <Route
+            element={
+              <ProtectedAdminArea
+                bootstrapped={bootstrapped}
+                isAuthed={isAuthed}
+                onLogout={handleLogout}
+              />
+            }
+          >
+            <Route path="/admin/plans" element={<AdminPlansPage />} />
+            <Route path="/admin/campaigns" element={<AdminCampaignsPage />} />
+            <Route path="/admin/ads" element={<AdminAdsPage />} />
+            <Route path="/admin/ai-governance" element={<AdminAIGovernancePage />} />
+            <Route path="/admin/metrics" element={<AdminMetricsPage />} />
+            <Route path="/admin/operators" element={<AdminOperatorsPage />} />
+          </Route>
 
           <Route
             element={
@@ -638,13 +743,29 @@ export default function App() {
           >
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/feed" element={<FeedPage />} />
-            <Route path="/chapters" element={<ChaptersPage />} />
+            <Route path="/authors/:authorId" element={<AuthorProfilePage />} />
+            <Route path="/stories" element={<StoriesPage />} />
+            <Route path="/stories/:storyId" element={<StoriesPage />} />
+            <Route path="/stories/:storyId/timeline" element={<StoriesPage />} />
+            <Route path="/chapters" element={<ChaptersListPage />} />
+            <Route path="/chapters/:id" element={<ChapterEditorPage />} />
+			<Route path="/stories/:storyId/editorial" element={<StoryEditorialPage />} />
+            <Route path="/books" element={<BooksPage />} />
             <Route path="/timeline" element={<TimelinePage />} />
+			<Route path="/life-timeline" element={<LifeTimelinePage />} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path="/network" element={<NetworkPage />} />
+            <Route path="/messages" element={<MessagesPage />} />
+            <Route path="/messages/:conversationId" element={<ConversationPage />} />
+            <Route path="/notifications" element={<NotificationPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/plans" element={<PlansPage />} />
+			<Route path="/cognitive-profile" element={<CognitiveProfilePage />} />
 
+            <Route
+              path="/memories/new"
+              element={<MemoryComposerPage token={token} onLogout={handleLogout} />}
+            />
             <Route
               path="/memories/:id"
               element={<MemoryDetailPage token={token} onLogout={handleLogout} />}
@@ -659,32 +780,9 @@ export default function App() {
             path="/"
             element={
               !bootstrapped ? (
-                <div
-                  style={{
-                    minHeight: "100vh",
-                    display: "grid",
-                    placeItems: "center",
-                    background: "#f5f1e8",
-                    color: "#111827",
-                    fontFamily: "inherit",
-                  }}
-                >
-                  <div
-                    style={{
-                      padding: 24,
-                      borderRadius: 20,
-                      background: "#ffffff",
-                      border: "1px solid #e5e7eb",
-                      boxShadow: "0 18px 40px rgba(15,23,42,0.08)",
-                      fontWeight: 800,
-                      fontSize: 14,
-                    }}
-                  >
-                    Preparando sua experiência...
-                  </div>
-                </div>
+                <GlobalHesState />
               ) : (
-                <Navigate to={isAuthed ? "/dashboard" : "/login"} replace />
+                <Navigate to={isAuthed ? (getSessionContextFromStorage() === "OPERATOR" ? firstAdminPathFromStorage() : "/dashboard") : "/login"} replace />
               )
             }
           />
@@ -693,32 +791,9 @@ export default function App() {
             path="*"
             element={
               !bootstrapped ? (
-                <div
-                  style={{
-                    minHeight: "100vh",
-                    display: "grid",
-                    placeItems: "center",
-                    background: "#f5f1e8",
-                    color: "#111827",
-                    fontFamily: "inherit",
-                  }}
-                >
-                  <div
-                    style={{
-                      padding: 24,
-                      borderRadius: 20,
-                      background: "#ffffff",
-                      border: "1px solid #e5e7eb",
-                      boxShadow: "0 18px 40px rgba(15,23,42,0.08)",
-                      fontWeight: 800,
-                      fontSize: 14,
-                    }}
-                  >
-                    Preparando sua experiência...
-                  </div>
-                </div>
+                <GlobalHesState />
               ) : (
-                <Navigate to={isAuthed ? "/dashboard" : "/login"} replace />
+                <Navigate to={isAuthed ? (getSessionContextFromStorage() === "OPERATOR" ? firstAdminPathFromStorage() : "/dashboard") : "/login"} replace />
               )
             }
           />

@@ -190,7 +190,10 @@ async function refreshTokenOnce(baseUrl: string): Promise<{ access_token: string
   if (refreshInFlight) return refreshInFlight;
 
   refreshInFlight = (async () => {
-    const url = `${baseUrl}/auth/refresh`;
+    const sessionContext = String(localStorage.getItem("HDUD_SESSION_CONTEXT") || "").trim().toUpperCase();
+    const url = sessionContext === "OPERATOR"
+      ? `${baseUrl}/admin/auth/refresh`
+      : `${baseUrl}/auth/refresh`;
     const refresh_token = getRefreshToken();
     if (!refresh_token) return null;
 
@@ -362,6 +365,37 @@ export function apiPut<T = any>(path: string, body?: any) {
 }
 
 export const apiFetch = apiRequest;
+
+export async function apiBlob(path: string): Promise<Blob> {
+  const baseUrl = getBaseUrl();
+  const url = `${baseUrl}${path}`;
+  const token = getAccessToken();
+  const headers: Record<string, string> = {};
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+
+  let res = await fetch(url, { method: "GET", headers, cache: "no-store" });
+  if (res.status === 401) {
+    const refreshed = await refreshTokenOnce(baseUrl);
+    if (refreshed?.access_token) {
+      headers["Authorization"] = `Bearer ${refreshed.access_token}`;
+      res = await fetch(url, { method: "GET", headers, cache: "no-store" });
+    }
+  }
+  if (res.status === 401) {
+    setSessionExpiredNotice();
+    await callUnauthorizedHandlerSafe();
+  }
+  if (!res.ok) {
+    let payload: any = undefined;
+    try {
+      const ct = res.headers.get("content-type") || "";
+      payload = ct.includes("application/json") ? await res.json() : await res.text();
+    } catch {}
+    const msg = (payload && (payload.detail || payload.error)) || `HTTP ${res.status} ${res.statusText}`;
+    throw new ApiError(msg, res.status, payload);
+  }
+  return res.blob();
+}
 
 export async function tryRefreshNow(): Promise<boolean> {
   const baseUrl = getBaseUrl();

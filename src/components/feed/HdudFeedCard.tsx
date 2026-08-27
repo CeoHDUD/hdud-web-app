@@ -1,6 +1,6 @@
 // C:\HDUD_DATA\hdud-web-app\src\components\feed\HdudFeedCard.tsx
 
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import React, { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import InteractionsModal from "./InteractionsModal";
 import { useAuth } from "../../context/AuthContext";
 
@@ -28,7 +28,7 @@ type Counts = {
 type InteractionTab = "likes" | "comments" | "shares";
 
 type Props = {
-  sourceType: "MEMORY" | "CHAPTER";
+  sourceType: "MEMORY" | "CHAPTER" | "BOOK";
   sourceId: number;
   title?: string | null;
   content?: string;
@@ -37,7 +37,9 @@ type Props = {
   badges?: string[];
   imageAlt?: string;
   footerLabel?: string;
+  authorId?: number | null;
   authorName?: string | null;
+  onAuthorClick?: () => void;
   onClick?: () => void;
   variant?: "featured" | "compact";
   isOwner?: boolean;
@@ -47,6 +49,7 @@ type Props = {
   counts?: Counts;
   likedByMe?: boolean;
   commentsPreview?: FeedComment[];
+  initialChapterDetail?: { body?: string | null; memories?: ChapterFeedMemory[] | null } | null;
   onRefresh?: () => Promise<void> | void;
   onOpenLikes?: () => void;
   onOpenComments?: () => void;
@@ -66,9 +69,8 @@ function apiBase(): string {
 }
 
 function buildApiUrl(path: string): string {
-  const base = apiBase();
   const cleanPath = `/${String(path || "").replace(/^\/+/, "")}`;
-  return `${base}${cleanPath}`;
+  return `${apiBase()}${cleanPath}`;
 }
 
 function normalizeBadge(value: string) {
@@ -79,7 +81,7 @@ function dedupeBadges(input: string[]) {
   const seen = new Set<string>();
   const out: string[] = [];
 
-  for (const raw of input) {
+  for (const raw of input || []) {
     const badge = normalizeBadge(raw);
     if (!badge) continue;
 
@@ -137,33 +139,33 @@ function resolveContentLabel(input: string[], sourceType: Props["sourceType"]) {
   const cleaned = dedupeBadges(input);
   if (cleaned.some(isChapterPublishedBadge)) return "CAPÍTULO";
   if (cleaned.some(isMemoryPublishedBadge)) return "MEMÓRIA";
-  return sourceType === "CHAPTER" ? "CAPÍTULO" : "MEMÓRIA";
+  if (sourceType === "BOOK") return "LIVRO";
+  if (sourceType === "CHAPTER") return "CAPÍTULO";
+  return "MEMÓRIA";
 }
 
 function getBadgeStyle(badge: string): CSSProperties {
   if (isYouBadge(badge)) {
     return {
-      background:
-        "linear-gradient(180deg, color-mix(in srgb, var(--hdud-success-bg) 88%, #ffffff), color-mix(in srgb, var(--hdud-success-bg) 72%, #ffffff))",
-      border: "1px solid var(--hdud-success-border)",
-      color: "#166534",
+      background: "linear-gradient(180deg, var(--hdud-tone-accent-soft) 0%, var(--hdud-tone-accent-soft-2) 100%)",
+      border: "1px solid var(--hdud-tone-accent-border)",
+      color: "var(--hdud-tone-accent-text)",
     };
   }
 
   if (isConnectionBadge(badge)) {
     return {
-      background: "linear-gradient(180deg, #eff6ff 0%, #dbeafe 100%)",
-      border: "1px solid #bfdbfe",
-      color: "#1d4ed8",
+      background: "linear-gradient(180deg, var(--hdud-tone-accent-soft) 0%, var(--hdud-tone-accent-soft-2) 100%)",
+      border: "1px solid var(--hdud-tone-accent-border)",
+      color: "var(--hdud-tone-accent-text)",
     };
   }
 
   if (isNetworkBadge(badge)) {
     return {
-      background:
-        "linear-gradient(180deg, color-mix(in srgb, var(--hdud-warn-bg) 76%, #ffffff), color-mix(in srgb, var(--hdud-warn-bg) 56%, #ffffff))",
-      border: "1px solid var(--hdud-warn-border)",
-      color: "#9a3412",
+      background: "linear-gradient(180deg, color-mix(in srgb, var(--hdud-surface) 92%, var(--hdud-tone-accent-soft)) 0%, var(--hdud-tone-accent-soft-2) 100%)",
+      border: "1px solid var(--hdud-tone-accent-border)",
+      color: "var(--hdud-tone-accent-text)",
     };
   }
 
@@ -174,7 +176,15 @@ function getBadgeStyle(badge: string): CSSProperties {
   };
 }
 
-function clampText(value: string, max = 280) {
+function normalizeText(value?: string | null) {
+  return String(value || "")
+    .replace(/\r\n/g, "\n")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function clampText(value: string, max = 180) {
   const text = String(value ?? "").replace(/\s+/g, " ").trim();
   if (!text) return "";
   if (text.length <= max) return text;
@@ -202,9 +212,9 @@ function buildCommentSummary(count: number) {
 
 function buildNarrativePulseLabel(counts: Required<Counts>) {
   const total = Number(counts.likes || 0) + Number(counts.comments || 0) + Number(counts.shares || 0);
-  if (total <= 0) return "Ainda sem ecos sociais";
-  if (total === 1) return "1 eco real no ecossistema";
-  return `${formatCompactCount(total)} ecos reais no ecossistema`;
+  if (total <= 0) return "Ainda sem ecos";
+  if (total === 1) return "1 eco real";
+  return `${formatCompactCount(total)} ecos reais`;
 }
 
 function safeDateMs(value?: string | null) {
@@ -286,8 +296,9 @@ function resolveAuthorName({
 
 function resolveFooterLabel(contentLabel: string, footerLabel?: string) {
   if (footerLabel && String(footerLabel).trim()) return String(footerLabel).trim();
-  if (contentLabel === "CAPÍTULO") return "Capítulo publicado no ecossistema narrativo";
-  return "Memória publicada no ecossistema narrativo";
+  if (contentLabel === "CAPÍTULO") return "Capítulo publicado no livro vivo";
+  if (contentLabel === "LIVRO") return "Livro publicado no ecossistema narrativo";
+  return "Memória publicada como página viva";
 }
 
 function buildActorLine(social?: SocialMeta | null) {
@@ -295,9 +306,9 @@ function buildActorLine(social?: SocialMeta | null) {
   const eventType = String(social?.event_type || "").trim().toUpperCase();
 
   if (!actorName || !eventType) return null;
-  if (eventType === "LIKE") return `${actorName} curtiu esta publicação`;
-  if (eventType === "COMMENT") return `${actorName} comentou esta publicação`;
-  if (eventType === "SHARE") return `${actorName} compartilhou esta publicação`;
+  if (eventType === "LIKE") return `${actorName} sentiu esta página viva`;
+  if (eventType === "COMMENT") return `${actorName} deixou um eco nesta página viva`;
+  if (eventType === "SHARE") return `${actorName} compartilhou esta página viva`;
   return null;
 }
 
@@ -314,27 +325,40 @@ function resolveSurfaceAccent(contentLabel: string): {
   accentDot: string;
   accentSoft: string;
   topLine: string;
+  pageGlow: string;
 } {
   if (contentLabel === "CAPÍTULO") {
     return {
-      pillBg: "linear-gradient(180deg, #eff6ff 0%, #dbeafe 100%)",
-      pillColor: "#1d4ed8",
-      pillBorder: "#bfdbfe",
-      accentDot: "#3b82f6",
+      pillBg: "linear-gradient(180deg, var(--hdud-tone-accent-soft) 0%, var(--hdud-tone-accent-soft-2) 100%)",
+      pillColor: "var(--hdud-tone-accent-text)",
+      pillBorder: "var(--hdud-tone-accent-border)",
+      accentDot: "var(--hdud-tone-accent)",
       accentSoft: "rgba(59,130,246,0.12)",
-      topLine: "linear-gradient(90deg, #3b82f6 0%, rgba(59,130,246,0.10) 100%)",
+      topLine: "linear-gradient(90deg, var(--hdud-tone-accent) 0%, color-mix(in srgb, var(--hdud-tone-accent) 8%, transparent) 100%)",
+      pageGlow: "color-mix(in srgb, var(--hdud-tone-accent) 10%, transparent)",
+    };
+  }
+
+  if (contentLabel === "LIVRO") {
+    return {
+      pillBg: "linear-gradient(180deg, color-mix(in srgb, var(--hdud-surface) 92%, var(--hdud-tone-accent-soft)) 0%, var(--hdud-tone-accent-soft-2) 100%)",
+      pillColor: "var(--hdud-tone-accent-text)",
+      pillBorder: "var(--hdud-tone-accent-border)",
+      accentDot: "var(--hdud-tone-accent)",
+      accentSoft: "rgba(249,115,22,0.12)",
+      topLine: "linear-gradient(90deg, var(--hdud-tone-accent) 0%, color-mix(in srgb, var(--hdud-tone-accent) 8%, transparent) 100%)",
+      pageGlow: "rgba(249,115,22,0.10)",
     };
   }
 
   return {
-    pillBg:
-      "linear-gradient(180deg, color-mix(in srgb, var(--hdud-surface-2) 92%, #ffffff), color-mix(in srgb, var(--hdud-surface) 96%, #ffffff))",
-    pillColor: "var(--hdud-text)",
-    pillBorder: "var(--hdud-border)",
-    accentDot: "color-mix(in srgb, var(--hdud-accent-border) 82%, #64748b)",
-    accentSoft: "color-mix(in srgb, var(--hdud-accent-bg) 62%, transparent)",
-    topLine:
-      "linear-gradient(90deg, color-mix(in srgb, var(--hdud-accent-border) 90%, #64748b) 0%, color-mix(in srgb, var(--hdud-accent-bg) 44%, transparent) 100%)",
+    pillBg: "linear-gradient(180deg, var(--hdud-tone-accent-soft) 0%, var(--hdud-tone-accent-soft-2) 100%)",
+    pillColor: "var(--hdud-tone-accent-text)",
+    pillBorder: "var(--hdud-tone-accent-border)",
+    accentDot: "var(--hdud-tone-accent)",
+    accentSoft: "color-mix(in srgb, var(--hdud-tone-accent) 12%, transparent)",
+    topLine: "linear-gradient(90deg, var(--hdud-tone-accent) 0%, color-mix(in srgb, var(--hdud-tone-accent) 8%, transparent) 100%)",
+    pageGlow: "color-mix(in srgb, var(--hdud-tone-accent) 9%, transparent)",
   };
 }
 
@@ -352,14 +376,6 @@ function stripVariantParam(url: string): string {
     .replace(/\?&/, "?");
 }
 
-function appendQueryParam(url: string, key: string, value: string): string {
-  const clean = String(url || "").trim();
-  if (!clean) return clean;
-
-  const joiner = clean.includes("?") ? "&" : "?";
-  return `${clean}${joiner}${encodeURIComponent(key)}=${encodeURIComponent(value)}`;
-}
-
 function buildFeedImageUrl(url?: string | null): string | null {
   if (!url) return null;
 
@@ -369,11 +385,11 @@ function buildFeedImageUrl(url?: string | null): string | null {
   const withoutVariant = stripVariantParam(clean);
 
   if (withoutVariant.includes("/cdn/memories/")) {
-    return appendQueryParam(withoutVariant, "variant", "feed");
+    return `${withoutVariant}${withoutVariant.includes("?") ? "&" : "?"}variant=original`;
   }
 
   if (/\/cdn\/memory-media\/\d+\/memory_\d+\/media_\d+\/(original|feed|thumb)$/i.test(withoutVariant)) {
-    return withoutVariant.replace(/\/(original|thumb)$/i, "/feed");
+    return withoutVariant.replace(/\/(original|feed|thumb)$/i, "/original");
   }
 
   return withoutVariant;
@@ -398,6 +414,109 @@ async function readApiErrorMessage(response: Response, fallback: string) {
     String(data?.message || "").trim() ||
     `${fallback} (HTTP ${response.status}).`
   );
+}
+
+function pickFullMemoryContentPayload(data: any): string {
+  const candidates = [
+    data?.content,
+    data?.memory?.content,
+    data?.memory_content,
+    data?.narrative_content,
+    data?.refined_content,
+    data?.body,
+    data?.text,
+    data?.item?.content,
+    data?.item?.memory?.content,
+  ];
+
+  for (const candidate of candidates) {
+    const normalized = normalizeText(candidate);
+    if (normalized) return normalized;
+  }
+
+  return "";
+}
+
+function looksTruncated(value?: string | null): boolean {
+  const raw = String(value || "").trim();
+  if (!raw) return false;
+  return /…$|\.\.\.$/.test(raw) || raw.length <= 360;
+}
+
+
+type FeedLayoutMode =
+  | "memory_short"
+  | "memory_medium"
+  | "memory_long"
+  | "memory_collage"
+  | "chapter_visual"
+  | "text_only";
+
+function compactPlainTextLength(value?: string | null) {
+  return String(value || "").replace(/\s+/g, " ").trim().length;
+}
+
+function looksLikeCollage({
+  title,
+  text,
+  imageUrl,
+  badges,
+}: {
+  title?: string | null;
+  text?: string | null;
+  imageUrl?: string | null;
+  badges?: string[];
+}) {
+  const haystack = [title, text, imageUrl, ...(badges || [])]
+    .map((part) => String(part || "").toLowerCase())
+    .join(" ");
+
+  return /collage|colagem|grid|mosaic|mosaico|clean_canvas|canvas/.test(haystack);
+}
+
+function resolveFeedLayoutMode({
+  hasImage,
+  isChapterLike,
+  text,
+  title,
+  imageUrl,
+  badges,
+}: {
+  hasImage: boolean;
+  isChapterLike: boolean;
+  text?: string | null;
+  title?: string | null;
+  imageUrl?: string | null;
+  badges?: string[];
+}): FeedLayoutMode {
+  if (!hasImage) return isChapterLike ? "chapter_visual" : "text_only";
+
+  if (looksLikeCollage({ title, text, imageUrl, badges })) return "memory_collage";
+
+  const length = compactPlainTextLength(text);
+  if (length <= 390) return "memory_short";
+  if (length <= 900) return "memory_medium";
+  return "memory_long";
+}
+
+function isSplitLayout(_mode?: FeedLayoutMode) {
+  return false;
+}
+
+function isFloatLayout(mode: FeedLayoutMode) {
+  return (
+    mode === "memory_short" ||
+    mode === "memory_medium" ||
+    mode === "memory_long" ||
+    mode === "memory_collage"
+  );
+}
+
+function isStackedImageLayout(mode?: FeedLayoutMode) {
+  // Identidade HDUD: imagem + texto lateral continua sendo o padrão.
+  // Somente memórias realmente curtas usam o fallback editorial vertical,
+  // evitando uma grande área branca ao lado de fotografias altas.
+  return mode === "memory_short";
 }
 
 function ActionIcon({
@@ -476,56 +595,268 @@ function SocialAction({
       disabled={disabled}
       style={{
         appearance: "none",
-        border: active
-          ? "1px solid color-mix(in srgb, var(--hdud-accent-border) 80%, transparent)"
-          : "1px solid transparent",
-        background: active
-          ? "linear-gradient(180deg, color-mix(in srgb, var(--hdud-accent-bg) 84%, #ffffff), color-mix(in srgb, var(--hdud-surface) 94%, #ffffff))"
-          : "transparent",
+        border: active ? "1px solid color-mix(in srgb, var(--hdud-tone-accent) 18%, transparent)" : "1px solid transparent",
+        background: active ? "color-mix(in srgb, var(--hdud-tone-accent) 7%, transparent)" : "transparent",
         display: "inline-flex",
         alignItems: "center",
         justifyContent: "center",
         gap: 8,
-        minHeight: 44,
+        minHeight: 40,
         width: "100%",
         padding: "8px 10px",
-        borderRadius: 15,
-        color: active ? "var(--hdud-text)" : "color-mix(in srgb, var(--hdud-text) 72%, transparent)",
+        borderRadius: 14,
+        color: active ? "var(--hdud-text)" : "color-mix(in srgb, var(--hdud-text) 66%, transparent)",
         fontSize: 13,
-        fontWeight: 900,
+        fontWeight: 850,
         cursor: disabled ? "default" : "pointer",
-        transition:
-          "background 160ms ease, color 160ms ease, border-color 160ms ease, transform 160ms ease, box-shadow 160ms ease",
+        transition: "background 160ms ease, color 160ms ease, border-color 160ms ease, transform 160ms ease",
         opacity: disabled ? 0.7 : 1,
       }}
       onMouseEnter={(e) => {
         if (disabled) return;
-        e.currentTarget.style.background = active
-          ? "linear-gradient(180deg, color-mix(in srgb, var(--hdud-accent-bg) 96%, #ffffff), color-mix(in srgb, var(--hdud-surface) 96%, #ffffff))"
-          : "color-mix(in srgb, var(--hdud-hover) 72%, transparent)";
+        e.currentTarget.style.background = active ? "color-mix(in srgb, var(--hdud-tone-accent) 10%, transparent)" : "rgba(15, 23, 42, 0.035)";
         e.currentTarget.style.color = "var(--hdud-text)";
-        e.currentTarget.style.borderColor = "color-mix(in srgb, var(--hdud-border) 86%, transparent)";
+        e.currentTarget.style.borderColor = "color-mix(in srgb, var(--hdud-border) 88%, transparent)";
         e.currentTarget.style.transform = "translateY(-1px)";
-        e.currentTarget.style.boxShadow = "0 12px 24px color-mix(in srgb, var(--hdud-shadow-1) 16%, transparent)";
       }}
       onMouseLeave={(e) => {
-        e.currentTarget.style.background = active
-          ? "linear-gradient(180deg, color-mix(in srgb, var(--hdud-accent-bg) 84%, #ffffff), color-mix(in srgb, var(--hdud-surface) 94%, #ffffff))"
-          : "transparent";
-        e.currentTarget.style.color = active ? "var(--hdud-text)" : "color-mix(in srgb, var(--hdud-text) 72%, transparent)";
-        e.currentTarget.style.borderColor = active
-          ? "color-mix(in srgb, var(--hdud-accent-border) 80%, transparent)"
-          : "transparent";
+        e.currentTarget.style.background = active ? "color-mix(in srgb, var(--hdud-tone-accent) 7%, transparent)" : "transparent";
+        e.currentTarget.style.color = active ? "var(--hdud-text)" : "color-mix(in srgb, var(--hdud-text) 66%, transparent)";
+        e.currentTarget.style.borderColor = active ? "color-mix(in srgb, var(--hdud-tone-accent) 18%, transparent)" : "transparent";
         e.currentTarget.style.transform = "translateY(0)";
-        e.currentTarget.style.boxShadow = "none";
       }}
       aria-label={label}
       title={label}
     >
       <ActionIcon kind={icon} filled={active} />
       <span>{label}</span>
-      <span style={{ opacity: 0.72 }}>{formatCompactCount(count)}</span>
+      {count > 0 ? <span style={{ opacity: 0.72 }}>{formatCompactCount(count)}</span> : null}
     </button>
+  );
+}
+
+
+type ChapterFeedMemory = {
+  memory_id: number;
+  author_id?: number | null;
+  title?: string | null;
+  media_id?: number | null;
+  image_url?: string | null;
+  feed_url?: string | null;
+  photo_url?: string | null;
+  sort_order?: number | null;
+};
+
+type ChapterFeedDetail = {
+  body: string;
+  memories: ChapterFeedMemory[];
+};
+
+function positiveInt(value: unknown): number | null {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
+function chapterBodyFromPayload(payload: any): string {
+  const root = payload?.data && typeof payload.data === "object" ? payload.data : payload;
+  const version = root?.current_version || root?.currentVersion || root?.version || {};
+  return String(
+    root?.body ??
+      root?.content ??
+      root?.manuscript ??
+      version?.body ??
+      version?.content ??
+      root?.chapter?.body ??
+      root?.chapter?.content ??
+      ""
+  ).trim();
+}
+
+function chapterMemoriesFromPayload(payload: any): ChapterFeedMemory[] {
+  const root = payload?.data && typeof payload.data === "object" ? payload.data : payload;
+  const list = Array.isArray(root)
+    ? root
+    : Array.isArray(root?.items)
+      ? root.items
+      : Array.isArray(root?.memories)
+        ? root.memories
+        : [];
+
+  return list
+    .map((item: any) => ({
+      memory_id: Number(item?.memory_id ?? item?.id ?? 0),
+      author_id: positiveInt(item?.author_id),
+      title: item?.title ?? null,
+      media_id: positiveInt(item?.media_id),
+      image_url: item?.image_url ?? null,
+      feed_url: item?.feed_url ?? null,
+      photo_url: item?.photo_url ?? null,
+      sort_order: Number.isFinite(Number(item?.sort_order)) ? Number(item.sort_order) : null,
+    }))
+    .filter((item: ChapterFeedMemory) => item.memory_id > 0)
+    .sort((a: ChapterFeedMemory, b: ChapterFeedMemory) => Number(a.sort_order ?? 999999) - Number(b.sort_order ?? 999999));
+}
+
+function chapterMemoryImage(memory: ChapterFeedMemory): string | null {
+  const authorId = positiveInt(memory.author_id);
+  const memoryId = positiveInt(memory.memory_id);
+  const mediaId = positiveInt(memory.media_id);
+
+  if (authorId && memoryId && mediaId) {
+    return `/cdn/memory-media/${authorId}/${memoryId}/${mediaId}/original`;
+  }
+
+  const direct = String(memory.image_url || memory.feed_url || memory.photo_url || "").trim();
+  if (!direct) return null;
+
+  const normalized = buildFeedImageUrl(direct);
+  if (!normalized) return null;
+
+  const isSupportedSource =
+    normalized.startsWith("/") ||
+    /^https?:\/\//i.test(normalized) ||
+    /^data:image\//i.test(normalized) ||
+    /^blob:/i.test(normalized);
+
+  return isSupportedSource ? normalized : null;
+}
+
+function chapterParagraphs(value: string, chapterTitle: string): string[] {
+  const normalized = String(value || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
+  if (!normalized) return [];
+
+  const paragraphs = normalized.split(/\n\s*\n+/).map((item) => item.trim()).filter(Boolean);
+  const comparable = (text: string) => text.toLocaleLowerCase("pt-BR").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  if (paragraphs.length && comparable(paragraphs[0]) === comparable(chapterTitle)) paragraphs.shift();
+  return paragraphs;
+}
+
+function ChapterEditorialPublication({ title, detail, isFeatured }: { title: string; detail: ChapterFeedDetail | null; isFeatured: boolean }) {
+  const paragraphs = chapterParagraphs(detail?.body || "", title);
+  const illustrated = (detail?.memories || []).filter((memory) => !!chapterMemoryImage(memory));
+  const placements = new Map<number, ChapterFeedMemory[]>();
+
+  illustrated.forEach((memory, index) => {
+    const paragraphIndex = index === 0
+      ? 0
+      : Math.min(Math.max(1, paragraphs.length - 1), Math.max(1, Math.round((index / illustrated.length) * Math.max(1, paragraphs.length - 1))));
+    placements.set(paragraphIndex, [...(placements.get(paragraphIndex) || []), memory]);
+  });
+
+  if (!detail?.body) {
+    return <div style={{ color: "var(--hdud-muted)", fontSize: 14, fontWeight: 800, lineHeight: 1.65 }}>Preparando a leitura completa do capítulo…</div>;
+  }
+
+  return (
+    <article className={`hdud-feed-chapter-reader ${isFeatured ? "hdud-feed-chapter-reader-featured" : "hdud-feed-chapter-reader-compact"}`}>
+      <div className="hdud-feed-chapter-copy">
+        {paragraphs.map((paragraph, paragraphIndex) => (
+          <div key={`${paragraphIndex}-${paragraph.slice(0, 20)}`}>
+            {(placements.get(paragraphIndex) || []).map((memory, imageIndex) => {
+              const src = chapterMemoryImage(memory);
+              if (!src) return null;
+              const side = (paragraphIndex + imageIndex) % 2 === 0 ? "left" : "right";
+              return (
+                <figure key={`${memory.memory_id}-${imageIndex}`} className={`hdud-feed-chapter-image hdud-feed-chapter-image-${side}`}>
+                  <img
+                    src={src}
+                    alt={memory.title || title}
+                    loading="lazy"
+                    onError={(event) => {
+                      const figure = event.currentTarget.closest("figure");
+                      if (figure instanceof HTMLElement) {
+                        figure.style.display = "none";
+                      }
+                    }}
+                  />
+                </figure>
+              );
+            })}
+            <p>{paragraph}</p>
+          </div>
+        ))}
+        <div style={{ clear: "both" }} />
+      </div>
+    </article>
+  );
+}
+
+function ChapterVisual({ accent, title }: { accent: ReturnType<typeof resolveSurfaceAccent>; title: string }) {
+  return (
+    <div
+      aria-hidden
+      style={{
+        position: "relative",
+        borderRadius: 24,
+        minHeight: 210,
+        overflow: "hidden",
+        border: "1px solid color-mix(in srgb, var(--hdud-tone-accent) 14%, transparent)",
+        background:
+          "radial-gradient(circle at 18% 18%, color-mix(in srgb, var(--hdud-tone-accent) 18%, transparent) 0%, transparent 32%), linear-gradient(135deg, rgba(239,246,255,0.98) 0%, rgba(255,255,255,0.96) 48%, rgba(219,234,254,0.76) 100%)",
+        boxShadow: "inset 0 1px 0 rgba(255,255,255,0.9), 0 16px 34px rgba(15,23,42,0.08)",
+      }}
+    >
+      <div
+        style={{
+          position: "absolute",
+          inset: 26,
+          borderRadius: 20,
+          border: "1px solid color-mix(in srgb, var(--hdud-tone-accent) 16%, transparent)",
+          background: "color-mix(in srgb, var(--hdud-tone-page-bg) 78%, transparent)",
+          boxShadow: "0 14px 30px rgba(15,23,42,0.07)",
+        }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          left: 46,
+          top: 46,
+          width: 76,
+          height: 7,
+          borderRadius: 99,
+          background: accent.accentDot,
+          opacity: 0.9,
+        }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          left: 46,
+          top: 70,
+          right: 58,
+          height: 9,
+          borderRadius: 99,
+          background: "color-mix(in srgb, var(--hdud-tone-accent) 14%, transparent)",
+        }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          left: 46,
+          top: 94,
+          right: 96,
+          height: 9,
+          borderRadius: 99,
+          background: "color-mix(in srgb, var(--hdud-tone-accent) 10%, transparent)",
+        }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          left: 46,
+          bottom: 42,
+          right: 46,
+          color: "var(--hdud-tone-accent-text)",
+          fontWeight: 970,
+          letterSpacing: "-0.05em",
+          lineHeight: 1.05,
+          fontSize: 24,
+          maxWidth: 360,
+        }}
+      >
+        {title || "Capítulo vivo"}
+      </div>
+    </div>
   );
 }
 
@@ -539,7 +870,9 @@ export default function HdudFeedCard({
   badges = [],
   imageAlt,
   footerLabel,
+  authorId,
   authorName,
+  onAuthorClick,
   onClick,
   variant = "compact",
   isOwner,
@@ -549,6 +882,7 @@ export default function HdudFeedCard({
   counts,
   likedByMe,
   commentsPreview,
+  initialChapterDetail,
   onRefresh,
   onOpenLikes,
   onOpenComments,
@@ -561,6 +895,7 @@ export default function HdudFeedCard({
   const { token } = useAuth();
 
   const [imgError, setImgError] = useState(false);
+  const [authorAvatarError, setAuthorAvatarError] = useState(false);
   const [busyLike, setBusyLike] = useState(false);
   const [busyShare, setBusyShare] = useState(false);
   const [shareBoxOpen, setShareBoxOpen] = useState(false);
@@ -571,6 +906,8 @@ export default function HdudFeedCard({
   const [commentBoxOpen, setCommentBoxOpen] = useState(false);
   const [commentText, setCommentText] = useState("");
   const [commentError, setCommentError] = useState<string | null>(null);
+  const commentTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const commentComposerShouldFocusRef = useRef(false);
   const [comments, setComments] = useState<FeedComment[]>(normalizeCommentsPreview(commentsPreview));
   const [localCounts, setLocalCounts] = useState<Required<Counts>>({
     likes: Number(counts?.likes || 0),
@@ -580,6 +917,11 @@ export default function HdudFeedCard({
   const [localLiked, setLocalLiked] = useState(!!likedByMe);
   const [modalOpen, setModalOpen] = useState(false);
   const [modalTab, setModalTab] = useState<InteractionTab>("likes");
+  const [fullMemoryContent, setFullMemoryContent] = useState<string>("");
+  const [chapterDetail, setChapterDetail] = useState<ChapterFeedDetail | null>(() => ({
+    body: normalizeText(initialChapterDetail?.body),
+    memories: Array.isArray(initialChapterDetail?.memories) ? initialChapterDetail.memories : [],
+  }));
 
   useEffect(() => {
     setComments(normalizeCommentsPreview(commentsPreview));
@@ -597,8 +939,122 @@ export default function HdudFeedCard({
     setLocalLiked(!!likedByMe);
   }, [likedByMe]);
 
+  useEffect(() => {
+    setImgError(false);
+  }, [imageUrl]);
+
+  useEffect(() => {
+    if (!commentBoxOpen || !commentComposerShouldFocusRef.current) return;
+
+    commentComposerShouldFocusRef.current = false;
+
+    const frame = window.requestAnimationFrame(() => {
+      const textarea = commentTextareaRef.current;
+      if (!textarea) return;
+
+      textarea.focus({ preventScroll: true });
+      textarea.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+
+    return () => window.cancelAnimationFrame(frame);
+  }, [commentBoxOpen]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadFullMemoryContent() {
+      const current = normalizeText(content);
+
+      setFullMemoryContent("");
+
+      if (sourceType !== "MEMORY") return;
+      if (!sourceId || !token) return;
+
+      /*
+        O feed pode receber um resumo do backend.
+        Para a publicação HDUD acontecer como página viva, o card busca a memória completa.
+        O texto só é substituído quando a memória aberta trouxer conteúdo maior que o payload do feed.
+      */
+      if (current && !looksTruncated(current) && current.length > 720) return;
+
+      try {
+        const response = await fetch(buildApiUrl(`/memory/${sourceId}`), {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
+        if (!response.ok) return;
+
+        const data = await safeReadJson(response);
+        const full = pickFullMemoryContentPayload(data);
+
+        if (cancelled) return;
+        if (!full) return;
+
+        if (!current || full.length > current.length) {
+          setFullMemoryContent(full);
+        }
+      } catch (err) {
+        console.error("[HdudFeedCard.fullMemoryContent]", err);
+      }
+    }
+
+    void loadFullMemoryContent();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [sourceType, sourceId, token, content]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadChapterDetail() {
+      const embeddedBody = normalizeText(initialChapterDetail?.body);
+      const embeddedMemories = Array.isArray(initialChapterDetail?.memories) ? initialChapterDetail.memories : [];
+
+      setChapterDetail({ body: embeddedBody, memories: embeddedMemories });
+      if (sourceType !== "CHAPTER" || !sourceId || !token) return;
+      if (embeddedBody && embeddedMemories.length > 0) return;
+
+      try {
+        const detailPromise = embeddedBody
+          ? Promise.resolve<Response | null>(null)
+          : fetch(buildApiUrl(`/chapters/${sourceId}`), { headers: { Authorization: `Bearer ${token}` } });
+        const memoriesPromise = embeddedMemories.length > 0
+          ? Promise.resolve<Response | null>(null)
+          : fetch(buildApiUrl(`/chapters/${sourceId}/memories`), { headers: { Authorization: `Bearer ${token}` } });
+
+        const [detailResponse, memoriesResponse] = await Promise.all([detailPromise, memoriesPromise]);
+        if (detailResponse && !detailResponse.ok) return;
+
+        const detailPayload = detailResponse ? await safeReadJson(detailResponse) : null;
+        const memoriesPayload = memoriesResponse?.ok ? await safeReadJson(memoriesResponse) : null;
+        if (cancelled) return;
+
+        setChapterDetail({
+          body: embeddedBody || chapterBodyFromPayload(detailPayload) || normalizeText(content),
+          memories: embeddedMemories.length > 0 ? embeddedMemories : chapterMemoriesFromPayload(memoriesPayload),
+        });
+      } catch (err) {
+        console.error("[HdudFeedCard.chapterDetail]", err);
+        if (!cancelled) setChapterDetail({ body: normalizeText(content), memories: [] });
+      }
+    }
+
+    void loadChapterDetail();
+    return () => { cancelled = true; };
+  }, [sourceType, sourceId, token, content, initialChapterDetail]);
+
   const normalizedImageUrl = useMemo(() => buildFeedImageUrl(imageUrl), [imageUrl]);
   const hasImage = !!normalizedImageUrl && !imgError;
+  const canonicalAuthorAvatarUrl = authorId && !authorAvatarError ? `/cdn/avatars/${authorId}/avatar` : null;
+
+  useEffect(() => {
+    setAuthorAvatarError(false);
+  }, [authorId]);
 
   const normalizedBadges = useMemo(() => {
     const base = badges?.length ? badges : buildSocialBadges({ isOwner, isFromNetwork, isConnection });
@@ -618,19 +1074,26 @@ export default function HdudFeedCard({
 
   const authorInitials = useMemo(() => computeInitialsFromText(resolvedAuthorName || title), [resolvedAuthorName, title]);
   const postFooterLabel = useMemo(() => resolveFooterLabel(contentLabel, footerLabel), [contentLabel, footerLabel]);
+  const editorialText = useMemo(() => {
+    const full = normalizeText(fullMemoryContent);
+    const fromFeed = normalizeText(content);
 
-  const preview = useMemo(() => {
-    const base = String(content || "").trim();
-    if (base) return clampText(base, hasImage ? 220 : 260);
-    return "Publicação disponível no feed.";
-  }, [content, hasImage]);
-
+    if (full && (!fromFeed || full.length > fromFeed.length)) return full;
+    return fromFeed;
+  }, [fullMemoryContent, content]);
   const actorLine = useMemo(() => buildActorLine(social), [social]);
   const absoluteDate = useMemo(() => formatAbsolutePtBR(createdAt), [createdAt]);
   const relativeDate = useMemo(() => formatRelativePtBR(createdAt), [createdAt]);
   const accent = useMemo(() => resolveSurfaceAccent(contentLabel), [contentLabel]);
   const recentComments = useMemo(() => normalizeCommentsPreview(comments).slice(0, 2), [comments]);
   const narrativePulseLabel = useMemo(() => buildNarrativePulseLabel(localCounts), [localCounts]);
+  const safeTitle = String(title || "").trim() || (contentLabel === "CAPÍTULO" ? "Capítulo publicado" : contentLabel === "LIVRO" ? "Livro publicado" : "Memória publicada");
+  const canOpenAuthor = Boolean(authorId && onAuthorClick);
+  const handleAuthorOpen = (event: React.MouseEvent | React.KeyboardEvent) => {
+    if (!canOpenAuthor) return;
+    event.stopPropagation();
+    onAuthorClick?.();
+  };
 
   const hiddenCommentSummary = useMemo(() => {
     if (commentBoxOpen) return null;
@@ -638,46 +1101,83 @@ export default function HdudFeedCard({
     return buildCommentSummary(localCounts.comments);
   }, [commentBoxOpen, recentComments, localCounts.comments]);
 
-  const contentPadding = variant === "featured" ? "18px 18px 16px" : "16px 16px 14px";
+  const isChapterLike = contentLabel === "CAPÍTULO" || contentLabel === "LIVRO";
+  const isFeatured = variant === "featured";
+  const layoutMode = useMemo(
+    () =>
+      resolveFeedLayoutMode({
+        hasImage,
+        isChapterLike,
+        text: editorialText,
+        title: safeTitle,
+        imageUrl: normalizedImageUrl,
+        badges: normalizedBadges,
+      }),
+    [hasImage, isChapterLike, editorialText, safeTitle, normalizedImageUrl, normalizedBadges]
+  );
+  const splitLayout = isSplitLayout(layoutMode);
+  const floatLayout = isFloatLayout(layoutMode);
+  const stackedImageLayout = isStackedImageLayout(layoutMode);
+  const badgeStyle = socialBadge ? getBadgeStyle(socialBadge) : null;
 
   const cardStyle: CSSProperties = {
     display: "flex",
     flexDirection: "column",
-    gap: 0,
     width: "100%",
-    background:
-      "linear-gradient(180deg, color-mix(in srgb, var(--hdud-surface) 99%, #ffffff), color-mix(in srgb, var(--hdud-surface-2) 97%, #ffffff))",
-    border: "1px solid color-mix(in srgb, var(--hdud-border) 78%, transparent)",
-    borderRadius: 30,
-    boxShadow:
-      "var(--hdud-depth-publication, 0 26px 76px color-mix(in srgb, var(--hdud-shadow-2) 15%, transparent)), inset 0 1px 0 rgba(255,255,255,0.38)",
-    overflow: "hidden",
-    transition: "transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease, background 180ms ease",
     position: "relative",
-    backdropFilter: "blur(14px)",
+    overflow: "hidden",
+    borderRadius: isFeatured ? 34 : 32,
+    border: "1px solid color-mix(in srgb, var(--hdud-border) 62%, transparent)",
+    background:
+      "radial-gradient(circle at 92% 0%, color-mix(in srgb, var(--hdud-tone-accent) 8%, transparent) 0%, transparent 30%), radial-gradient(circle at 0% 100%, color-mix(in srgb, var(--hdud-surface) 80%, transparent) 0%, transparent 34%), var(--hdud-tone-card-bg)",
+    boxShadow: "var(--hdud-shadow-2), inset 0 1px 0 rgba(255,255,255,0.22)",
+    transition: "transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease",
+  };
+
+  const topLineStyle: CSSProperties = {
+    position: "absolute",
+    inset: "0 0 auto 0",
+    height: 4,
+    width: "100%",
+    background: accent.topLine,
+    zIndex: 2,
   };
 
   const actorBarStyle: CSSProperties = {
-    padding: "9px 15px 2px",
+    padding: "12px 22px 0",
     display: "flex",
     alignItems: "center",
     gap: 9,
-    color: "color-mix(in srgb, var(--hdud-text) 72%, transparent)",
-    fontSize: 11,
-    fontWeight: 900,
-    letterSpacing: "0.01em",
-    background:
-      "linear-gradient(180deg, color-mix(in srgb, var(--hdud-surface-2) 92%, transparent) 0%, transparent 100%)",
+    color: "color-mix(in srgb, var(--hdud-text) 62%, transparent)",
+    fontSize: 12,
+    fontWeight: 850,
   };
 
-  const headerAvatarStyle: CSSProperties = {
-    width: variant === "featured" ? 48 : 42,
-    height: variant === "featured" ? 48 : 42,
-    minWidth: variant === "featured" ? 48 : 42,
+  const pageStyle: CSSProperties = {
+    margin: actorLine ? "12px 16px 0" : "16px 16px 0",
+    borderRadius: 28,
+    background: "var(--hdud-tone-page-bg)",
+    border: "1px solid color-mix(in srgb, var(--hdud-border) 50%, transparent)",
+    boxShadow: "0 14px 34px color-mix(in srgb, var(--hdud-shadow-1) 34%, transparent)" ,
+    overflow: "visible",
+  };
+
+  const headerStyle: CSSProperties = {
+    display: "grid",
+    gridTemplateColumns: "auto minmax(0, 1fr) auto",
+    gap: 12,
+    alignItems: "center",
+    padding: isFeatured ? "20px 22px 8px" : "18px 20px 6px",
+  };
+
+  const avatarStyle: CSSProperties = {
+    width: isFeatured ? 48 : 44,
+    height: isFeatured ? 48 : 44,
+    minWidth: isFeatured ? 48 : 44,
     borderRadius: "50%",
     background:
-      "radial-gradient(circle at 35% 22%, color-mix(in srgb, var(--hdud-accent-bg) 72%, #ffffff), transparent 68%), linear-gradient(180deg, var(--hdud-surface) 0%, var(--hdud-surface-2) 100%)",
-    border: "1px solid color-mix(in srgb, var(--hdud-border) 78%, transparent)",
+      "radial-gradient(circle at 35% 22%, color-mix(in srgb, var(--hdud-tone-accent) 14%, transparent), transparent 68%), var(--hdud-tone-panel-bg)",
+    border: "1px solid color-mix(in srgb, var(--hdud-border) 72%, transparent)",
     color: "var(--hdud-text)",
     display: "inline-flex",
     alignItems: "center",
@@ -685,8 +1185,6 @@ export default function HdudFeedCard({
     fontSize: 12,
     fontWeight: 950,
     letterSpacing: "0.08em",
-    boxShadow:
-      "inset 0 1px 0 rgba(255,255,255,0.82), 0 8px 18px color-mix(in srgb, var(--hdud-shadow-1) 12%, transparent)",
   };
 
   const typePillStyle: CSSProperties = {
@@ -706,79 +1204,143 @@ export default function HdudFeedCard({
     boxShadow: "inset 0 1px 0 rgba(255,255,255,0.8)",
   };
 
-  const imageOuterStyle: CSSProperties = {
-    margin: "16px 0 0",
-    width: "100%",
-    overflow: "hidden",
-    boxSizing: "border-box",
-    lineHeight: 0,
-    background:
-      "linear-gradient(180deg, color-mix(in srgb, var(--hdud-surface-2) 92%, #ffffff) 0%, color-mix(in srgb, var(--hdud-surface) 98%, #ffffff) 100%)",
-    borderTop: "1px solid color-mix(in srgb, var(--hdud-border) 42%, transparent)",
-    borderBottom: "1px solid color-mix(in srgb, var(--hdud-border) 48%, transparent)",
-    boxShadow: "inset 0 1px 0 rgba(255,255,255,0.42), inset 0 -1px 0 rgba(255,255,255,0.18)",
+  const titleStyle: CSSProperties = {
+    margin: 0,
+    color: "var(--hdud-text)",
+    fontSize: isFeatured ? 30 : 25,
+    lineHeight: 1.06,
+    letterSpacing: "-0.055em",
+    fontWeight: 970,
+    maxWidth: 760,
   };
 
-  const imageWrapStyle: CSSProperties = {
+  const narrativeAreaStyle: CSSProperties = {
+    padding: isFeatured ? "12px 22px 22px" : "12px 20px 20px",
+  };
+
+  const withImageGridStyle: CSSProperties = {
+    display: "grid",
+    gridTemplateColumns: isFeatured ? "minmax(280px, 0.98fr) minmax(260px, 0.82fr)" : "minmax(250px, 0.95fr) minmax(230px, 0.78fr)",
+    gap: isFeatured ? 24 : 22,
+    alignItems: "start",
+  };
+
+  const adaptiveSplitGridStyle: CSSProperties = {
+    display: "grid",
+    gridTemplateColumns:
+      layoutMode === "memory_collage"
+        ? isFeatured
+          ? "minmax(320px, 1.2fr) minmax(260px, 0.8fr)"
+          : "minmax(290px, 1.12fr) minmax(230px, 0.78fr)"
+        : isFeatured
+          ? "minmax(300px, 1.05fr) minmax(260px, 0.86fr)"
+          : "minmax(270px, 1fr) minmax(230px, 0.82fr)",
+    gap: isFeatured ? 24 : 20,
+    alignItems: "start",
+  };
+
+  const imageFrameStyle: CSSProperties = {
     position: "relative",
     width: "100%",
-    height: variant === "featured" ? 500 : 390,
-    maxHeight: "54vh",
-    margin: "0 auto",
     overflow: "hidden",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    background:
-      "linear-gradient(180deg, color-mix(in srgb, var(--hdud-surface-2) 90%, #eef2f7) 0%, color-mix(in srgb, var(--hdud-surface) 92%, #ffffff) 100%)",
-    borderRadius: 0,
-    boxSizing: "border-box",
-    boxShadow: "inset 0 1px 0 rgba(255,255,255,0.4)",
+    borderRadius: 22,
+    background: "var(--hdud-tone-page-bg)",
+    border: "1px solid rgba(15,23,42,0.045)",
+    boxShadow: "0 12px 28px rgba(15,23,42,0.045)",
+    lineHeight: 0,
+  };
+
+  const imageStackFrameStyle: CSSProperties = {
+    ...imageFrameStyle,
+    width: "fit-content",
+    maxWidth: "100%",
+    justifySelf: "center",
+    margin: isFeatured ? "0 auto 16px" : "0 auto 14px",
+    background: "transparent",
+  };
+
+  const imageSplitFrameStyle: CSSProperties = {
+    ...imageFrameStyle,
+    margin: 0,
+  };
+
+  const imageFloatFrameStyle: CSSProperties = {
+    ...imageFrameStyle,
+    float: "left",
+    width: isFeatured ? "38%" : "36%",
+    maxWidth: isFeatured ? 620 : 560,
+    minWidth: 280,
+    margin: isFeatured ? "0 26px 16px 0" : "0 24px 14px 0",
   };
 
   const imageStyle: CSSProperties = {
     display: "block",
-    width: "100%",
-    height: "100%",
+    width: stackedImageLayout ? "auto" : "100%",
+    maxWidth: "100%",
+    height: "auto",
+    maxHeight: stackedImageLayout ? (isFeatured ? 720 : 660) : splitLayout ? (isFeatured ? 620 : 560) : isFeatured ? 660 : 600,
     objectFit: "contain",
     objectPosition: "center center",
-    borderRadius: 0,
+    borderRadius: 20,
+    background: "var(--hdud-tone-page-bg)",
     verticalAlign: "middle",
-    transition: "transform 180ms ease",
+    transform: "none",
+    transformOrigin: "center center",
+    transition: "filter 180ms ease",
+    filter: "saturate(1.08) contrast(1.02) brightness(1.01)",
   };
 
-  const statsBarStyle: CSSProperties = {
-    padding: "9px 16px 7px",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 10,
-    flexWrap: "wrap",
-    color: "color-mix(in srgb, var(--hdud-text) 62%, transparent)",
-    fontSize: 11,
-    fontWeight: 850,
-    borderBottom: "1px solid color-mix(in srgb, var(--hdud-border) 42%, transparent)",
-    background: "linear-gradient(180deg, color-mix(in srgb, var(--hdud-surface) 98%, #ffffff), color-mix(in srgb, var(--hdud-surface-2) 86%, #ffffff))",
+  const textColumnStyle: CSSProperties = {
+    color: "color-mix(in srgb, var(--hdud-text) 88%, transparent)",
+    fontSize: isFeatured ? 17 : 16,
+    lineHeight: splitLayout ? 1.55 : 1.62,
+    fontWeight: splitLayout ? 740 : 720,
+    whiteSpace: "pre-line",
+    letterSpacing: "-0.018em",
+    textAlign: "justify",
+    textJustify: "inter-word",
+    hyphens: "auto",
+    paddingTop: splitLayout ? 2 : 0,
+  };
+
+  const textPageOnlyStyle: CSSProperties = {
+    color: "color-mix(in srgb, var(--hdud-text) 88%, transparent)",
+    fontSize: isFeatured ? 19 : 18,
+    lineHeight: 1.72,
+    fontWeight: 690,
+    whiteSpace: "pre-line",
+    letterSpacing: "-0.014em",
+    textAlign: "justify",
+    textJustify: "inter-word",
+    hyphens: "auto",
+    padding: "4px 2px 0",
   };
 
   const actionBarStyle: CSSProperties = {
     display: "grid",
     gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
     gap: 8,
-    padding: "9px 12px 13px",
-    background: "linear-gradient(180deg, color-mix(in srgb, var(--hdud-surface) 98%, #ffffff), color-mix(in srgb, var(--hdud-surface-2) 88%, #ffffff))",
+    padding: "10px 14px 12px",
+    margin: "0 14px",
+    borderTop: "1px solid color-mix(in srgb, var(--hdud-border) 56%, transparent)",
+    background: "color-mix(in srgb, var(--hdud-tone-page-bg) 62%, transparent)",
+  };
+
+  const footerStyle: CSSProperties = {
+    padding: "10px 20px 16px",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    color: "var(--hdud-muted)",
+    fontSize: 12,
+    fontWeight: 820,
+    background: "transparent",
   };
 
   const clickableBlockStyle: CSSProperties = {
     cursor: onClick ? "pointer" : "default",
   };
-
-  const clickableImageStyle: CSSProperties = {
-    cursor: onClick ? "pointer" : "default",
-    display: "block",
-  };
-
-  const badgeStyle = socialBadge ? getBadgeStyle(socialBadge) : null;
 
   function openInteractionsModal(tab: InteractionTab) {
     setModalTab(tab);
@@ -796,6 +1358,22 @@ export default function HdudFeedCard({
       e.preventDefault();
       onClick();
     }
+  }
+
+  function openCommentComposer() {
+    setCommentError(null);
+
+    if (!commentBoxOpen) {
+      commentComposerShouldFocusRef.current = true;
+      setCommentBoxOpen(true);
+      return;
+    }
+
+    const textarea = commentTextareaRef.current;
+    if (!textarea) return;
+
+    textarea.focus({ preventScroll: true });
+    textarea.scrollIntoView({ behavior: "smooth", block: "center" });
   }
 
   async function handleLike(e: React.MouseEvent<HTMLButtonElement>) {
@@ -834,6 +1412,8 @@ export default function HdudFeedCard({
         ...prev,
         likes: Number(data?.counts?.likes ?? prev.likes),
       }));
+
+      if (data?.liked) openCommentComposer();
 
       if (onRefresh) await onRefresh();
       window.dispatchEvent(new Event("hdud:feed-refresh"));
@@ -958,11 +1538,7 @@ export default function HdudFeedCard({
       setCommentText("");
       setCommentError(null);
       setCommentBoxOpen(true);
-      setComments(
-        Array.isArray(data?.comments_preview)
-          ? normalizeCommentsPreview(data.comments_preview)
-          : comments
-      );
+      setComments(Array.isArray(data?.comments_preview) ? normalizeCommentsPreview(data.comments_preview) : comments);
       setLocalCounts((prev) => ({
         ...prev,
         comments: Number(data?.counts?.comments ?? prev.comments),
@@ -977,50 +1553,146 @@ export default function HdudFeedCard({
       setBusyComment(false);
     }
   }
+
   return (
     <article
       className="hdud-feed-card-viva"
       data-hdud-feed-card="true"
-      aria-label={`${contentLabel}: ${title || "Publicação HDUD"}`}
+      aria-label={`${contentLabel}: ${safeTitle}`}
       style={cardStyle}
       onMouseEnter={(e) => {
         e.currentTarget.style.transform = "translateY(-2px)";
-        e.currentTarget.style.boxShadow =
-          "var(--hdud-depth-publication-hover, 0 34px 86px color-mix(in srgb, var(--hdud-shadow-2) 22%, transparent)), inset 0 1px 0 rgba(255,255,255,0.44)";
-        e.currentTarget.style.borderColor = "color-mix(in srgb, var(--hdud-accent-border) 36%, var(--hdud-border))";
+        e.currentTarget.style.boxShadow = "var(--hdud-shadow-3), inset 0 1px 0 rgba(255,255,255,0.20)";
+        e.currentTarget.style.borderColor = "color-mix(in srgb, var(--hdud-tone-accent) 16%, transparent)";
       }}
       onMouseLeave={(e) => {
         e.currentTarget.style.transform = "translateY(0)";
-        e.currentTarget.style.boxShadow =
-          "var(--hdud-depth-publication, 0 26px 76px color-mix(in srgb, var(--hdud-shadow-2) 15%, transparent)), inset 0 1px 0 rgba(255,255,255,0.38)";
-        e.currentTarget.style.borderColor = "color-mix(in srgb, var(--hdud-border) 78%, transparent)";
+        e.currentTarget.style.boxShadow = "var(--hdud-shadow-2), inset 0 1px 0 rgba(255,255,255,0.18)";
+        e.currentTarget.style.borderColor = "color-mix(in srgb, var(--hdud-border) 70%, transparent)";
       }}
     >
-      <div
-        aria-hidden
-        style={{
-          position: "absolute",
-          inset: "0 0 auto 0",
-          height: 3,
-          width: "100%",
-          background: accent.topLine,
-          zIndex: 2,
-        }}
-      />
+      <style>{`
+        @media (min-width: 981px) {
+          .hdud-feed-card-viva .hdud-feed-image-float {
+            width: 42% !important;
+            max-width: 560px !important;
+            min-width: 280px !important;
+          }
+        }
 
-      <div
-        aria-hidden
-        style={{
-          position: "absolute",
-          top: -120,
-          right: -120,
-          width: 260,
-          height: 260,
-          borderRadius: 999,
-          background: "radial-gradient(circle, color-mix(in srgb, var(--hdud-accent-bg) 32%, transparent) 0%, transparent 68%)",
-          pointerEvents: "none",
-        }}
-      />
+        @media (min-width: 1180px) {
+          .hdud-feed-card-viva .hdud-feed-image-float {
+            width: 45% !important;
+            max-width: 620px !important;
+          }
+        }
+
+        @media (max-width: 980px) {
+          .hdud-feed-card-viva .hdud-feed-story-grid,
+          .hdud-feed-card-viva .hdud-feed-adaptive-grid {
+            grid-template-columns: 1fr !important;
+          }
+          .hdud-feed-card-viva .hdud-feed-image-float {
+            float: none !important;
+            width: 100% !important;
+            max-width: none !important;
+            min-width: 0 !important;
+            margin: 0 0 14px 0 !important;
+          }
+        }
+
+        @media (max-width: 640px) {
+          .hdud-feed-card-viva {
+            border-radius: 24px !important;
+          }
+          .hdud-feed-card-viva .hdud-feed-card-page {
+            margin-left: 8px !important;
+            margin-right: 8px !important;
+            border-radius: 22px !important;
+          }
+          .hdud-feed-card-viva .hdud-feed-card-header {
+            grid-template-columns: auto minmax(0, 1fr) !important;
+          }
+          .hdud-feed-card-viva .hdud-feed-card-type-pill {
+            grid-column: 1 / -1 !important;
+            justify-self: start !important;
+          }
+        }
+
+        .hdud-feed-card-viva .hdud-feed-chapter-reader {
+          display: block;
+          width: 100%;
+        }
+        .hdud-feed-card-viva .hdud-feed-chapter-copy p {
+          margin: 0 0 1.15em;
+          font-family: inherit;
+          font-size: 16px;
+          line-height: 1.62;
+          font-weight: 720;
+          letter-spacing: -0.018em;
+          color: color-mix(in srgb, var(--hdud-text) 88%, transparent);
+          white-space: pre-wrap;
+          text-wrap: pretty;
+          text-align: justify;
+          text-justify: inter-word;
+          hyphens: auto;
+        }
+        .hdud-feed-card-viva .hdud-feed-chapter-reader-featured .hdud-feed-chapter-copy p {
+          font-size: 17px;
+        }
+        .hdud-feed-card-viva .hdud-feed-chapter-image {
+          width: min(36%, 560px);
+          margin-top: 0;
+          margin-bottom: 14px;
+        }
+        .hdud-feed-card-viva .hdud-feed-chapter-reader-featured .hdud-feed-chapter-image {
+          width: min(38%, 620px);
+          margin-bottom: 16px;
+        }
+        .hdud-feed-card-viva .hdud-feed-chapter-image-left {
+          float: left;
+          margin-right: 24px;
+        }
+        .hdud-feed-card-viva .hdud-feed-chapter-reader-featured .hdud-feed-chapter-image-left {
+          margin-right: 26px;
+        }
+        .hdud-feed-card-viva .hdud-feed-chapter-image-right {
+          float: right;
+          margin-left: 24px;
+        }
+        .hdud-feed-card-viva .hdud-feed-chapter-reader-featured .hdud-feed-chapter-image-right {
+          margin-left: 26px;
+        }
+        .hdud-feed-card-viva .hdud-feed-chapter-image img {
+          display: block;
+          width: 100%;
+          height: auto;
+          max-height: 520px;
+          object-fit: contain;
+          border-radius: 12px;
+          background: var(--hdud-tone-page-bg);
+        }
+        @media (max-width: 720px) {
+          .hdud-feed-card-viva .hdud-feed-chapter-image-left,
+          .hdud-feed-card-viva .hdud-feed-chapter-image-right {
+            float: none;
+            width: 100%;
+            max-width: none;
+            margin: 0 0 16px;
+          }
+        }
+
+        .hdud-feed-card-viva .hdud-feed-image-float img,
+        .hdud-feed-card-viva .hdud-feed-image-stack img,
+        .hdud-feed-card-viva .hdud-feed-image-split img {
+          object-fit: contain !important;
+          object-position: center center !important;
+          transform: none !important;
+          background: var(--hdud-tone-page-bg) !important;
+        }
+      `}</style>
+
+      <div aria-hidden style={topLineStyle} />
 
       {actorLine ? (
         <div style={actorBarStyle}>
@@ -1039,34 +1711,66 @@ export default function HdudFeedCard({
         </div>
       ) : null}
 
-      <div style={{ padding: contentPadding, display: "grid", gap: 12 }}>
+      <div className="hdud-feed-card-page" style={pageStyle}>
         <div
+          className="hdud-feed-card-header"
           role={onClick ? "button" : undefined}
           tabIndex={onClick ? 0 : undefined}
           onClick={handleOpen}
           onKeyDown={handleOpenWithKeyboard}
-          style={{
-            display: "grid",
-            gridTemplateColumns: "auto minmax(0, 1fr) auto",
-            gap: 12,
-            alignItems: "center",
-            ...clickableBlockStyle,
-          }}
+          style={{ ...headerStyle, ...clickableBlockStyle }}
         >
-          <div style={headerAvatarStyle} aria-hidden>
-            {authorInitials}
+          <div
+            style={{
+              ...avatarStyle,
+              cursor: canOpenAuthor ? "pointer" : "default",
+              transition: "transform 160ms ease, border-color 160ms ease",
+            }}
+            role={canOpenAuthor ? "link" : undefined}
+            tabIndex={canOpenAuthor ? 0 : undefined}
+            aria-label={canOpenAuthor ? `Abrir perfil de ${resolvedAuthorName}` : undefined}
+            onClick={canOpenAuthor ? handleAuthorOpen : undefined}
+            onKeyDown={canOpenAuthor ? (event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                handleAuthorOpen(event);
+              }
+            } : undefined}
+          >
+            {canonicalAuthorAvatarUrl ? (
+              <img
+                src={canonicalAuthorAvatarUrl}
+                alt=""
+                aria-hidden
+                onError={() => setAuthorAvatarError(true)}
+                style={{ width: "100%", height: "100%", objectFit: "cover", display: "block", borderRadius: "inherit" }}
+              />
+            ) : (
+              authorInitials
+            )}
           </div>
 
           <div style={{ minWidth: 0, display: "grid", gap: 4 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", minWidth: 0 }}>
               <div
                 style={{
-                  fontSize: variant === "featured" ? 15 : 14,
+                  fontSize: isFeatured ? 15 : 14,
                   fontWeight: 950,
                   color: "var(--hdud-text)",
                   lineHeight: 1.15,
                   letterSpacing: "-0.035em",
+                  cursor: canOpenAuthor ? "pointer" : "default",
+                  textDecoration: "none",
                 }}
+                role={canOpenAuthor ? "link" : undefined}
+                tabIndex={canOpenAuthor ? 0 : undefined}
+                onClick={canOpenAuthor ? handleAuthorOpen : undefined}
+                onKeyDown={canOpenAuthor ? (event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    handleAuthorOpen(event);
+                  }
+                } : undefined}
               >
                 {resolvedAuthorName}
               </div>
@@ -1091,7 +1795,7 @@ export default function HdudFeedCard({
             <div
               style={{
                 fontSize: 12,
-                fontWeight: 800,
+                fontWeight: 780,
                 color: "var(--hdud-muted)",
                 display: "flex",
                 alignItems: "center",
@@ -1100,12 +1804,14 @@ export default function HdudFeedCard({
               }}
             >
               <span title={absoluteDate || undefined}>Publicado {relativeDate}</span>
-              <span aria-hidden style={{ opacity: 0.42 }}>•</span>
+              <span aria-hidden style={{ opacity: 0.34 }}>
+                •
+              </span>
               <span>{narrativePulseLabel}</span>
             </div>
           </div>
 
-          <div style={typePillStyle}>
+          <div className="hdud-feed-card-type-pill" style={typePillStyle}>
             <span aria-hidden style={{ width: 6, height: 6, borderRadius: 999, background: accent.accentDot }} />
             {contentLabel}
           </div>
@@ -1116,177 +1822,249 @@ export default function HdudFeedCard({
           tabIndex={onClick ? 0 : undefined}
           onClick={handleOpen}
           onKeyDown={handleOpenWithKeyboard}
-          style={{ display: "grid", gap: 10, ...clickableBlockStyle }}
+          style={{ padding: isFeatured ? "8px 22px 0" : "8px 20px 0", ...clickableBlockStyle }}
         >
-          <h2
-            style={{
-              margin: 0,
-              color: "var(--hdud-text)",
-              fontSize: variant === "featured" ? 22 : 20,
-              lineHeight: 1.08,
-              letterSpacing: "-0.05em",
-              maxWidth: "92%",
-              fontWeight: 980,
-            }}
-          >
-            {title || (contentLabel === "CAPÍTULO" ? "Capítulo publicado" : "Memória publicada")}
-          </h2>
+          <h2 style={titleStyle}>{safeTitle}</h2>
+        </div>
 
-          {preview ? (
-            <p
-              style={{
-                margin: 0,
-                color: "color-mix(in srgb, var(--hdud-text) 78%, transparent)",
-                fontSize: 15,
-                lineHeight: 1.62,
-                fontWeight: 650,
-              }}
+        <div style={narrativeAreaStyle}>
+          {hasImage ? (
+            stackedImageLayout ? (
+              <div className="hdud-feed-adaptive-stack" style={{ display: "grid", gap: isFeatured ? 14 : 12 }}>
+                <div
+                  className="hdud-feed-image-stack"
+                  role={onClick ? "button" : undefined}
+                  tabIndex={onClick ? 0 : undefined}
+                  onClick={handleOpen}
+                  onKeyDown={handleOpenWithKeyboard}
+                  style={{ ...imageStackFrameStyle, ...clickableBlockStyle }}
+                >
+                  <img
+                    src={normalizedImageUrl || undefined}
+                    alt={imageAlt || safeTitle || "Imagem da publicação"}
+                    onError={() => setImgError(true)}
+                    style={imageStyle}
+                    loading="lazy"
+                  />
+                </div>
+
+                <div
+                  role={onClick ? "button" : undefined}
+                  tabIndex={onClick ? 0 : undefined}
+                  onClick={handleOpen}
+                  onKeyDown={handleOpenWithKeyboard}
+                  style={{ ...textColumnStyle, lineHeight: 1.68, fontSize: isFeatured ? 18 : 17, ...clickableBlockStyle }}
+                >
+                  {editorialText || "Publicação disponível no feed."}
+                </div>
+              </div>
+            ) : splitLayout ? (
+              <div className="hdud-feed-adaptive-grid" style={adaptiveSplitGridStyle}>
+                <div
+                  className="hdud-feed-image-split"
+                  role={onClick ? "button" : undefined}
+                  tabIndex={onClick ? 0 : undefined}
+                  onClick={handleOpen}
+                  onKeyDown={handleOpenWithKeyboard}
+                  style={{ ...imageSplitFrameStyle, ...clickableBlockStyle }}
+                >
+                  <img
+                    src={normalizedImageUrl || undefined}
+                    alt={imageAlt || safeTitle || "Imagem da publicação"}
+                    onError={() => setImgError(true)}
+                    style={imageStyle}
+                    loading="lazy"
+                  />
+                </div>
+
+                <div
+                  role={onClick ? "button" : undefined}
+                  tabIndex={onClick ? 0 : undefined}
+                  onClick={handleOpen}
+                  onKeyDown={handleOpenWithKeyboard}
+                  style={{ ...textColumnStyle, ...clickableBlockStyle }}
+                >
+                  {editorialText || "Publicação disponível no feed."}
+                </div>
+              </div>
+            ) : floatLayout ? (
+              <div style={{ display: "block", width: "100%" }}>
+                <div
+                  className="hdud-feed-image-float"
+                  role={onClick ? "button" : undefined}
+                  tabIndex={onClick ? 0 : undefined}
+                  onClick={handleOpen}
+                  onKeyDown={handleOpenWithKeyboard}
+                  style={{ ...imageFloatFrameStyle, ...clickableBlockStyle }}
+                >
+                  <img
+                    src={normalizedImageUrl || undefined}
+                    alt={imageAlt || safeTitle || "Imagem da publicação"}
+                    onError={() => setImgError(true)}
+                    style={imageStyle}
+                    loading="lazy"
+                  />
+                </div>
+
+                <div
+                  role={onClick ? "button" : undefined}
+                  tabIndex={onClick ? 0 : undefined}
+                  onClick={handleOpen}
+                  onKeyDown={handleOpenWithKeyboard}
+                  style={{ ...textColumnStyle, ...clickableBlockStyle }}
+                >
+                  {editorialText || "Publicação disponível no feed."}
+                </div>
+
+                <div aria-hidden style={{ clear: "both" }} />
+              </div>
+            ) : null
+          ) : isChapterLike ? (
+            <ChapterEditorialPublication title={safeTitle} detail={chapterDetail} isFeatured={isFeatured} />
+          ) : (
+            <div
+              role={onClick ? "button" : undefined}
+              tabIndex={onClick ? 0 : undefined}
+              onClick={handleOpen}
+              onKeyDown={handleOpenWithKeyboard}
+              style={{ ...textPageOnlyStyle, ...clickableBlockStyle }}
             >
-              {preview}
-            </p>
-          ) : null}
+              {editorialText || "Publicação disponível no feed."}
+            </div>
+          )}
         </div>
       </div>
 
-      {hasImage ? (
-        <div style={imageOuterStyle}>
-          <div
-            role={onClick ? "button" : undefined}
-            tabIndex={onClick ? 0 : undefined}
-            onClick={handleOpen}
-            onKeyDown={handleOpenWithKeyboard}
-            onMouseEnter={(e) => {
-              const image = e.currentTarget.querySelector("img");
-              if (image) (image as HTMLImageElement).style.transform = "scale(1.008)";
-            }}
-            onMouseLeave={(e) => {
-              const image = e.currentTarget.querySelector("img");
-              if (image) (image as HTMLImageElement).style.transform = "scale(1)";
-            }}
-            className="hdud-feed-image-wrapper"
-            style={{ ...imageWrapStyle, ...clickableImageStyle }}
-          >
-            <img
-              src={normalizedImageUrl || undefined}
-              alt={imageAlt || title || "Imagem da publicação"}
-              onError={() => setImgError(true)}
-              style={imageStyle}
-              loading="lazy"
-            />
+      {localCounts.likes + localCounts.comments + localCounts.shares > 0 ? (
+        <div
+          style={{
+            padding: "10px 18px 8px",
+            margin: "0 14px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 10,
+            flexWrap: "wrap",
+            color: "color-mix(in srgb, var(--hdud-text) 56%, transparent)",
+            fontSize: 12,
+            fontWeight: 800,
+            background: "transparent",
+          }}
+        >
+          {localCounts.likes > 0 ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                openInteractionsModal("likes");
+              }}
+              style={{
+                appearance: "none",
+                border: "none",
+                background: "transparent",
+                padding: 0,
+                margin: 0,
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                color: "var(--hdud-muted)",
+                fontSize: 12,
+                fontWeight: 800,
+                cursor: "pointer",
+              }}
+              title="Ver curtidas"
+            >
+              <span
+                style={{
+                  width: 18,
+                  height: 18,
+                  borderRadius: 999,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  background: "color-mix(in srgb, var(--hdud-tone-accent) 9%, transparent)",
+                  color: "var(--hdud-tone-accent-text)",
+                  fontSize: 10,
+                  fontWeight: 950,
+                }}
+              >
+                ♥
+              </span>
+              <span>{localCounts.likes} curtidas</span>
+            </button>
+          ) : (
+            <span />
+          )}
+
+          <div style={{ display: "inline-flex", alignItems: "center", gap: 12, flexWrap: "wrap", justifyContent: "flex-end" }}>
+            {localCounts.comments > 0 ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openInteractionsModal("comments");
+                }}
+                style={{
+                  appearance: "none",
+                  border: "none",
+                  background: "transparent",
+                  padding: 0,
+                  margin: 0,
+                  color: "var(--hdud-muted)",
+                  fontSize: 12,
+                  fontWeight: 800,
+                  cursor: "pointer",
+                }}
+                title="Ver comentários"
+              >
+                {localCounts.comments} comentários
+              </button>
+            ) : null}
+
+            {localCounts.shares > 0 ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  openInteractionsModal("shares");
+                }}
+                style={{
+                  appearance: "none",
+                  border: "none",
+                  background: "transparent",
+                  padding: 0,
+                  margin: 0,
+                  color: "var(--hdud-muted)",
+                  fontSize: 12,
+                  fontWeight: 800,
+                  cursor: "pointer",
+                }}
+                title="Ver compartilhamentos"
+              >
+                {localCounts.shares} compartilhamentos
+              </button>
+            ) : null}
           </div>
         </div>
       ) : null}
 
-      <div style={statsBarStyle}>
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            openInteractionsModal("likes");
-          }}
-          style={{
-            appearance: "none",
-            border: "none",
-            background: "transparent",
-            padding: 0,
-            margin: 0,
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 6,
-            minWidth: 0,
-            flexWrap: "wrap",
-            color: "var(--hdud-muted)",
-            fontSize: 11,
-            fontWeight: 850,
-            cursor: "pointer",
-          }}
-          title="Ver curtidas"
-        >
-          <span
-            style={{
-              width: 17,
-              height: 17,
-              borderRadius: 999,
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: "center",
-              background:
-                "linear-gradient(180deg, color-mix(in srgb, var(--hdud-accent-bg) 82%, #ffffff), color-mix(in srgb, var(--hdud-surface-2) 90%, #ffffff))",
-              color: "var(--hdud-text)",
-              fontSize: 10,
-              fontWeight: 950,
-              border: "1px solid color-mix(in srgb, var(--hdud-border) 72%, transparent)",
-            }}
-          >
-            ♥
-          </span>
-          <span>{localCounts.likes} curtidas</span>
-        </button>
-
-        <div style={{ display: "inline-flex", alignItems: "center", gap: 10, flexWrap: "wrap", justifyContent: "flex-end" }}>
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              openInteractionsModal("comments");
-            }}
-            style={{
-              appearance: "none",
-              border: "none",
-              background: "transparent",
-              padding: 0,
-              margin: 0,
-              color: "var(--hdud-muted)",
-              fontSize: 11,
-              fontWeight: 850,
-              cursor: "pointer",
-            }}
-            title="Ver comentários"
-          >
-            {localCounts.comments} comentários
-          </button>
-
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              openInteractionsModal("shares");
-            }}
-            style={{
-              appearance: "none",
-              border: "none",
-              background: "transparent",
-              padding: 0,
-              margin: 0,
-              color: "var(--hdud-muted)",
-              fontSize: 11,
-              fontWeight: 850,
-              cursor: "pointer",
-            }}
-            title="Ver compartilhamentos"
-          >
-            {localCounts.shares} compartilhamentos
-          </button>
-        </div>
-      </div>
-
       {recentComments.length > 0 ? (
         <div
           style={{
-            padding: "8px 15px 2px",
+            padding: "8px 18px 4px",
+            margin: "0 14px",
             display: "grid",
             gap: 8,
-            background: "color-mix(in srgb, var(--hdud-surface) 98%, #ffffff)",
+            background: "transparent",
           }}
         >
           {recentComments.map((comment, index) => (
             <div
               key={`${comment.comment_id || index}-${comment.author_name}`}
               style={{
-                border: "1px solid color-mix(in srgb, var(--hdud-border) 64%, transparent)",
-                background:
-                  "linear-gradient(180deg, color-mix(in srgb, var(--hdud-surface-2) 96%, #ffffff), color-mix(in srgb, var(--hdud-surface) 98%, #ffffff))",
-                borderRadius: 14,
+                border: "1px solid rgba(15,23,42,0.06)",
+                background: "rgba(255,255,255,0.72)",
+                borderRadius: 16,
                 padding: "10px 12px",
               }}
             >
@@ -1300,11 +2078,14 @@ export default function HdudFeedCard({
                   marginTop: 4,
                   color: "color-mix(in srgb, var(--hdud-text) 78%, transparent)",
                   fontSize: 13,
-                  lineHeight: 1.5,
+                  lineHeight: 1.6,
                   fontWeight: 650,
+                  whiteSpace: "pre-wrap",
+                  overflowWrap: "anywhere",
+                  wordBreak: "break-word",
                 }}
               >
-                {clampText(comment.content || "", 140)}
+                {comment.content || ""}
               </div>
             </div>
           ))}
@@ -1312,11 +2093,12 @@ export default function HdudFeedCard({
       ) : hiddenCommentSummary ? (
         <div
           style={{
-            padding: "8px 15px 2px",
+            padding: "8px 18px 4px",
+            margin: "0 14px",
             color: "var(--hdud-muted)",
             fontSize: 12,
-            fontWeight: 850,
-            background: "color-mix(in srgb, var(--hdud-surface) 98%, #ffffff)",
+            fontWeight: 820,
+            background: "transparent",
           }}
         >
           {hiddenCommentSummary}
@@ -1344,8 +2126,7 @@ export default function HdudFeedCard({
           disabled={busyComment}
           onAction={(e) => {
             e.stopPropagation();
-            setCommentBoxOpen((prev) => !prev);
-            setCommentError(null);
+            openCommentComposer();
           }}
         />
 
@@ -1364,24 +2145,23 @@ export default function HdudFeedCard({
       </div>
 
       {shareBoxOpen ? (
-        <div style={{ padding: "6px 12px 14px", background: "color-mix(in srgb, var(--hdud-surface) 98%, #ffffff)" }}>
+        <div style={{ padding: "6px 18px 14px", margin: "0 14px", background: "color-mix(in srgb, var(--hdud-tone-page-bg) 78%, transparent)" }}>
           <form
             onSubmit={handleSubmitShare}
             style={{
               display: "grid",
               gap: 10,
-              border: "1px solid color-mix(in srgb, var(--hdud-border) 72%, transparent)",
+              border: "1px solid color-mix(in srgb, var(--hdud-border) 70%, transparent)",
               borderRadius: 18,
               padding: 12,
-              background:
-                "linear-gradient(180deg, color-mix(in srgb, var(--hdud-surface-2) 96%, #ffffff), color-mix(in srgb, var(--hdud-surface) 98%, #ffffff))",
-              boxShadow: "0 10px 24px color-mix(in srgb, var(--hdud-shadow-1) 10%, transparent)",
+              background: "color-mix(in srgb, var(--hdud-tone-page-bg) 94%, var(--hdud-surface))",
+              boxShadow: "0 10px 24px rgba(15,23,42,0.06)",
             }}
           >
             <div style={{ display: "grid", gap: 3 }}>
-              <strong style={{ color: "var(--hdud-text)", fontSize: 13, fontWeight: 950 }}>Compartilhar publicação</strong>
+              <strong style={{ color: "var(--hdud-text)", fontSize: 13, fontWeight: 950 }}>Compartilhar página viva</strong>
               <span style={{ color: "var(--hdud-muted)", fontSize: 12, fontWeight: 750 }}>
-                Adicione um comentário ou informe uma URL externa, se desejar.
+                Adicione uma nota ou informe uma URL externa, se desejar.
               </span>
             </div>
 
@@ -1394,10 +2174,10 @@ export default function HdudFeedCard({
               style={{
                 width: "100%",
                 resize: "vertical",
-                border: "1px solid color-mix(in srgb, var(--hdud-border) 74%, transparent)",
+                border: "1px solid color-mix(in srgb, var(--hdud-border) 80%, transparent)",
                 borderRadius: 13,
                 padding: "10px 12px",
-                background: "var(--hdud-surface)",
+                background: "var(--hdud-tone-page-bg)",
                 color: "var(--hdud-text)",
                 fontSize: 14,
                 lineHeight: 1.5,
@@ -1413,10 +2193,10 @@ export default function HdudFeedCard({
               maxLength={500}
               style={{
                 width: "100%",
-                border: "1px solid color-mix(in srgb, var(--hdud-border) 74%, transparent)",
+                border: "1px solid color-mix(in srgb, var(--hdud-border) 80%, transparent)",
                 borderRadius: 13,
                 padding: "10px 12px",
-                background: "var(--hdud-surface)",
+                background: "var(--hdud-tone-page-bg)",
                 color: "var(--hdud-text)",
                 fontSize: 14,
                 outline: "none",
@@ -1425,7 +2205,7 @@ export default function HdudFeedCard({
             />
 
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-              <div style={{ fontSize: 12, color: shareError ? "#b91c1c" : "var(--hdud-muted)", fontWeight: 850 }}>
+              <div style={{ fontSize: 12, color: shareError ? "color-mix(in srgb, var(--hdud-danger-border) 75%, var(--hdud-text))" : "var(--hdud-muted)", fontWeight: 850 }}>
                 {shareError || `${shareComment.trim().length}/800`}
               </div>
 
@@ -1439,8 +2219,8 @@ export default function HdudFeedCard({
                   }}
                   style={{
                     appearance: "none",
-                    border: "1px solid color-mix(in srgb, var(--hdud-border) 78%, transparent)",
-                    background: "var(--hdud-surface)",
+                    border: "1px solid color-mix(in srgb, var(--hdud-border) 80%, transparent)",
+                    background: "var(--hdud-tone-page-bg)",
                     color: "var(--hdud-text)",
                     borderRadius: 13,
                     padding: "9px 12px",
@@ -1457,10 +2237,8 @@ export default function HdudFeedCard({
                   disabled={busyShare}
                   style={{
                     appearance: "none",
-                    border: "1px solid color-mix(in srgb, var(--hdud-accent-border) 92%, transparent)",
-                    background: busyShare
-                      ? "color-mix(in srgb, var(--hdud-accent-bg) 72%, #ffffff)"
-                      : "var(--hdud-primary-bg)",
+                    border: "1px solid color-mix(in srgb, var(--hdud-tone-accent) 30%, transparent)",
+                    background: busyShare ? "color-mix(in srgb, var(--hdud-tone-accent) 12%, transparent)" : "var(--hdud-primary-bg)",
                     color: busyShare ? "var(--hdud-text)" : "var(--hdud-primary-text)",
                     borderRadius: 13,
                     padding: "9px 12px",
@@ -1479,32 +2257,32 @@ export default function HdudFeedCard({
       ) : null}
 
       {commentBoxOpen ? (
-        <div style={{ padding: "6px 12px 14px", background: "color-mix(in srgb, var(--hdud-surface) 98%, #ffffff)" }}>
+        <div style={{ padding: "6px 18px 14px", margin: "0 14px", background: "color-mix(in srgb, var(--hdud-tone-page-bg) 78%, transparent)" }}>
           <form
             onSubmit={handleSubmitComment}
             style={{
               display: "grid",
               gap: 8,
-              border: "1px solid color-mix(in srgb, var(--hdud-border) 72%, transparent)",
+              border: "1px solid color-mix(in srgb, var(--hdud-border) 70%, transparent)",
               borderRadius: 16,
               padding: 10,
-              background:
-                "linear-gradient(180deg, color-mix(in srgb, var(--hdud-surface-2) 96%, #ffffff), color-mix(in srgb, var(--hdud-surface) 98%, #ffffff))",
+              background: "color-mix(in srgb, var(--hdud-tone-page-bg) 94%, var(--hdud-surface))",
             }}
           >
             <textarea
+              ref={commentTextareaRef}
               value={commentText}
               onChange={(e) => setCommentText(e.currentTarget.value)}
-              placeholder="Escreva um comentário…"
+              placeholder="Escreva um eco para esta página viva…"
               rows={3}
               maxLength={600}
               style={{
                 width: "100%",
                 resize: "vertical",
-                border: "1px solid color-mix(in srgb, var(--hdud-border) 74%, transparent)",
+                border: "1px solid color-mix(in srgb, var(--hdud-border) 80%, transparent)",
                 borderRadius: 13,
                 padding: "10px 12px",
-                background: "var(--hdud-surface)",
+                background: "var(--hdud-tone-page-bg)",
                 color: "var(--hdud-text)",
                 fontSize: 14,
                 lineHeight: 1.5,
@@ -1514,7 +2292,7 @@ export default function HdudFeedCard({
             />
 
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-              <div style={{ fontSize: 12, color: commentError ? "#b91c1c" : "var(--hdud-muted)", fontWeight: 850 }}>
+              <div style={{ fontSize: 12, color: commentError ? "color-mix(in srgb, var(--hdud-danger-border) 75%, var(--hdud-text))" : "var(--hdud-muted)", fontWeight: 850 }}>
                 {commentError || `${commentText.trim().length}/600`}
               </div>
 
@@ -1528,8 +2306,8 @@ export default function HdudFeedCard({
                   }}
                   style={{
                     appearance: "none",
-                    border: "1px solid color-mix(in srgb, var(--hdud-border) 78%, transparent)",
-                    background: "var(--hdud-surface)",
+                    border: "1px solid color-mix(in srgb, var(--hdud-border) 80%, transparent)",
+                    background: "var(--hdud-tone-page-bg)",
                     color: "var(--hdud-text)",
                     borderRadius: 13,
                     padding: "9px 12px",
@@ -1546,11 +2324,8 @@ export default function HdudFeedCard({
                   disabled={busyComment || !commentText.trim()}
                   style={{
                     appearance: "none",
-                    border: "1px solid color-mix(in srgb, var(--hdud-accent-border) 92%, transparent)",
-                    background:
-                      busyComment || !commentText.trim()
-                        ? "color-mix(in srgb, var(--hdud-accent-bg) 72%, #ffffff)"
-                        : "var(--hdud-primary-bg)",
+                    border: "1px solid color-mix(in srgb, var(--hdud-tone-accent) 30%, transparent)",
+                    background: busyComment || !commentText.trim() ? "color-mix(in srgb, var(--hdud-tone-accent) 12%, transparent)" : "var(--hdud-primary-bg)",
                     color: busyComment || !commentText.trim() ? "var(--hdud-text)" : "var(--hdud-primary-text)",
                     borderRadius: 13,
                     padding: "9px 12px",
@@ -1560,7 +2335,7 @@ export default function HdudFeedCard({
                     opacity: busyComment || !commentText.trim() ? 0.75 : 1,
                   }}
                 >
-                  {busyComment ? "Enviando…" : "Publicar comentário"}
+                  {busyComment ? "Enviando…" : "Publicar eco"}
                 </button>
               </div>
             </div>
@@ -1573,22 +2348,9 @@ export default function HdudFeedCard({
         tabIndex={onClick ? 0 : undefined}
         onClick={handleOpen}
         onKeyDown={handleOpenWithKeyboard}
-        style={{
-          padding: "10px 15px 14px",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 12,
-          color: "var(--hdud-muted)",
-          fontSize: 12,
-          fontWeight: 850,
-          background: "color-mix(in srgb, var(--hdud-surface) 98%, #ffffff)",
-          ...clickableBlockStyle,
-        }}
+        style={{ ...footerStyle, ...clickableBlockStyle }}
       >
-        <div style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-          {postFooterLabel}
-        </div>
+        <div style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{postFooterLabel}</div>
 
         <div style={{ display: "inline-flex", alignItems: "center", gap: 8, color: "color-mix(in srgb, var(--hdud-muted) 72%, transparent)" }}>
           <span aria-hidden style={{ width: 6, height: 6, borderRadius: 999, background: accent.accentDot, opacity: 0.8 }} />

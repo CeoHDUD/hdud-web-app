@@ -1,6 +1,24 @@
 // C:\HDUD_DATA\hdud-web-app\src\pages\NetworkPage.tsx
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  EditorialButton,
+  EditorialCanvas,
+  EditorialEmptyState,
+  EditorialMetrics,
+  EditorialPanel,
+  EditorialSection,
+  EditorialToolbar,
+} from "../components/hes";
+
+import {
+  FollowersList,
+  FollowingList,
+  NetworkInsights,
+  NetworkSearchBar,
+  ProfilePreviewModal,
+  SuggestedAuthorCard,
+} from "../components/network";
 
 // ============================
 // Helpers API
@@ -36,7 +54,11 @@ async function apiFetch(path: string, options: RequestInit = {}) {
   const rawText = await res.text();
 
   if (!res.ok) {
-    throw new Error(rawText || `Erro HTTP ${res.status}`);
+    const isHtml = /<!doctype html|<html|<pre>/i.test(rawText || "");
+    const friendly = isHtml
+      ? `Endpoint indisponível no backend (HTTP ${res.status}).`
+      : rawText || `Erro HTTP ${res.status}`;
+    throw new Error(friendly);
   }
 
   if (!rawText) return null;
@@ -194,6 +216,7 @@ function clampPercent(value: number) {
 
 type PresenceStatus = "Alta" | "Moderada" | "Inicial";
 type RelationState = "invitable" | "connected" | "pending_sent" | "pending_received";
+type NetworkListKind = "followers" | "following";
 
 type NetworkSummary = {
   followers: number;
@@ -580,6 +603,53 @@ function buildSmartInsights(summary: NetworkSummary, people: Person[]): SmartIns
   return items;
 }
 
+
+function normalizeNetworkListItems(input: any): Person[] {
+  const rawItems = Array.isArray(input)
+    ? input
+    : Array.isArray(input?.items)
+      ? input.items
+      : Array.isArray(input?.followers)
+        ? input.followers
+        : Array.isArray(input?.following)
+          ? input.following
+          : Array.isArray(input?.connections)
+            ? input.connections
+            : [];
+
+  return rawItems
+    .map((item: any, idx: number) => normalizeSuggestion(item, idx))
+    .filter((person: Person) => person.id > 0 || !!person.name);
+}
+
+function networkListTitle(kind: NetworkListKind) {
+  return kind === "followers" ? "Pessoas que seguem você" : "Pessoas que você acompanha";
+}
+
+function networkListSubtitle(kind: NetworkListKind) {
+  return kind === "followers"
+    ? "Autores que começaram a acompanhar sua narrativa."
+    : "Autores que já fazem parte do seu campo de leitura.";
+}
+
+function NetworkListRow({ person }: { person: Person }) {
+  return (
+    <EditorialPanel variant="flat" radius={18} padding="13px 14px" style={styles.networkListRow}>
+      <div style={styles.networkListIdentity}>
+        <AvatarCircle name={person.name} avatar={person.avatar} size="medium" />
+
+        <div style={{ minWidth: 0 }}>
+          <div style={styles.networkListName}>{person.name}</div>
+          <div style={styles.networkListMeta}>{person.headline || person.reasonLabel || "História em construção na HDUD."}</div>
+          {person.location || person.recentActivityLabel ? (
+            <div style={styles.networkListSignal}>{[person.location, person.recentActivityLabel].filter(Boolean).join(" · ")}</div>
+          ) : null}
+        </div>
+      </div>
+    </EditorialPanel>
+  );
+}
+
 // ============================
 // Componentes
 // ============================
@@ -961,6 +1031,23 @@ function SmartInsightCard({ item }: { item: SmartInsight }) {
   );
 }
 
+function MetricMini({ value, label }: { value: React.ReactNode; label: string }) {
+  return (
+    <div
+      style={{
+        border: "1px solid color-mix(in srgb, var(--hdud-border) 72%, transparent)",
+        borderRadius: 16,
+        padding: "12px 10px",
+        background: "var(--hdud-tone-page-bg)",
+        textAlign: "center",
+      }}
+    >
+      <div style={{ color: "var(--hdud-text)", fontSize: 20, lineHeight: 1, fontWeight: 980 }}>{value}</div>
+      <div style={{ marginTop: 6, color: "var(--hdud-muted)", fontSize: 11, lineHeight: 1.25, fontWeight: 850 }}>{label}</div>
+    </div>
+  );
+}
+
 function CTAExpandCard() {
   return (
     <div style={{ ...styles.card, ...styles.ctaCard }}>
@@ -986,9 +1073,14 @@ export default function NetworkPage() {
   const [searchResults, setSearchResults] = useState<Person[]>([]);
   const [searching, setSearching] = useState(false);
   const [invites, setInvites] = useState<any>({ received: [], sent: [] });
+  const [networkListKind, setNetworkListKind] = useState<NetworkListKind | null>(null);
+  const [networkListItems, setNetworkListItems] = useState<Person[]>([]);
+  const [networkListLoading, setNetworkListLoading] = useState(false);
+  const [networkListError, setNetworkListError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [previewPerson, setPreviewPerson] = useState<Person | null>(null);
   const searchTimerRef = useRef<number | null>(null);
   const searchRequestRef = useRef(0);
 
@@ -1179,6 +1271,43 @@ export default function NetworkPage() {
     }
   }
 
+
+  async function loadNetworkList(kind: NetworkListKind) {
+    if (networkListKind === kind && networkListItems.length > 0) {
+      setNetworkListKind(null);
+      return;
+    }
+
+    setNetworkListKind(kind);
+    setNetworkListLoading(true);
+    setNetworkListError(null);
+
+    const endpointCandidates = kind === "followers"
+      ? ["/network/followers"]
+      : ["/network/following"];
+
+    let lastError: any = null;
+
+    for (const endpoint of endpointCandidates) {
+      try {
+        const result = await apiFetch(endpoint);
+        const normalized = normalizeNetworkListItems(result);
+        setNetworkListItems(normalized);
+        setNetworkListLoading(false);
+        return;
+      } catch (err: any) {
+        lastError = err;
+      }
+    }
+
+    setNetworkListItems([]);
+    setNetworkListError(
+      `A contagem está disponível (${kind === "followers" ? safeSummary.followers : safeSummary.following}), mas o backend ainda não expõe a lista detalhada de ${kind === "followers" ? "seguidores" : "autores seguidos"}.`
+    );
+    setNetworkListLoading(false);
+    void lastError;
+  }
+
   const safeSummary = useMemo(
     () =>
       summary ||
@@ -1204,119 +1333,220 @@ export default function NetworkPage() {
     [safeSummary, visiblePeople]
   );
 
+  const receivedInvites = Array.isArray(invites?.received) ? invites.received : [];
+  const sentInvites = Array.isArray(invites?.sent) ? invites.sent : [];
+  const totalConnections = Number(safeSummary.followers || 0) + Number(safeSummary.following || 0);
+  const growthValue = parseGrowthNumber(safeSummary.growth7d);
+
+  const refreshAction = (
+    <EditorialButton variant="secondary" onClick={() => void load()} disabled={loading}>
+      {loading ? "Atualizando…" : "↻ Atualizar"}
+    </EditorialButton>
+  );
+
   if (loading) {
-    return <div style={{ padding: 24, fontWeight: 800, color: "#0f172a" }}>Carregando rede...</div>;
+    return (
+      <div style={styles.page} data-hdud-network-hes="004.6.6">
+        <EditorialPanel variant="empty" radius={24} padding={28}>
+          <div style={{ color: "var(--hdud-muted)", fontSize: 14, fontWeight: 850, textAlign: "center" }}>
+            Carregando sua rede narrativa…
+          </div>
+        </EditorialPanel>
+      </div>
+    );
   }
 
   return (
-    <div style={styles.page}>
-      <aside style={styles.left}>
-        <PresenceCard summary={safeSummary} />
-        <NetworkProgressCard summary={safeSummary} />
-        <QuickActionsCard />
-      </aside>
-
-      <main style={styles.center}>
-        <div style={styles.centerInner}>
-          <section style={styles.section}>
-            <div style={styles.sectionHeader}>
-              <h2 style={styles.sectionTitle}>Convites recebidos</h2>
+    <div style={styles.page} data-hdud-network-hes="004.6.6">
+      <style>{`
+        @media (max-width: 1120px) {
+          [data-hdud-network-hes="004.6.6"] .hdud-network-flow-grid {
+            grid-template-columns: minmax(0, 1fr) !important;
+          }
+        }
+        @media (max-width: 760px) {
+          [data-hdud-network-hes="004.6.6"] .hdud-network-list-grid {
+            grid-template-columns: minmax(0, 1fr) !important;
+          }
+        }
+        @media (max-width: 760px) {
+          [data-hdud-network-hes="004.6.6"] {
+            padding-left: 0 !important;
+            padding-right: 0 !important;
+          }
+        }
+      `}</style>
+      <EditorialPanel variant="soft" radius={24} padding="14px 16px">
+        <EditorialToolbar>
+          <div style={{ minWidth: 0 }}>
+            <div style={styles.hesToolbarTitle}>Mesa editorial da Rede</div>
+            <div style={styles.hesToolbarSubtitle}>
+              Sua rede acompanha as pessoas que começam a fazer parte da sua narrativa.
             </div>
+          </div>
 
-            {invites.received?.length === 0 && <div style={styles.card}>Nenhum convite pendente</div>}
+          <div style={styles.hesToolbarPills}>
+            <span style={styles.hesPill}>{receivedInvites.length} convites</span>
+            <span style={styles.hesPill}>{visiblePeople.length} sugestões</span>
+            <span style={styles.hesPill}>{sentInvites.length} enviados</span>
+            {refreshAction}
+          </div>
+        </EditorialToolbar>
+      </EditorialPanel>
 
-            {invites.received?.map((i: any) => (
-              <InviteCard
-                key={i.invite_id}
-                invite={i}
-                onAccept={() => void acceptInvite(i.invite_id)}
-                onReject={() => void rejectInvite(i.invite_id)}
+      <EditorialPanel variant="flat" radius={22} padding="14px 16px" style={styles.networkSummaryPanel}>
+        <EditorialMetrics
+          columns={4}
+          items={[
+            { label: "Seguidores", value: safeSummary.followers, hint: "+" + safeSummary.newFollowers + " esta semana" },
+            { label: "Seguindo", value: safeSummary.following, hint: "pessoas acompanhadas" },
+            { label: "Descobriram você", value: safeSummary.profileViews7d, hint: "últimos 7 dias" },
+            { label: "Crescimento", value: safeSummary.growth7d, hint: growthValue > 0 ? "rede aquecida" : "ritmo inicial" },
+          ]}
+        />
+
+        <div style={styles.networkSummaryActions}>
+          <EditorialButton variant="secondary" onClick={() => void loadNetworkList("followers")}>
+            {networkListKind === "followers" ? "Ocultar seguidores" : `Ver seguidores (${safeSummary.followers})`}
+          </EditorialButton>
+          <EditorialButton variant="secondary" onClick={() => void loadNetworkList("following")}>
+            {networkListKind === "following" ? "Ocultar seguindo" : `Ver seguindo (${safeSummary.following})`}
+          </EditorialButton>
+        </div>
+      </EditorialPanel>
+
+      {networkListKind && !networkListLoading && !networkListError && networkListItems.length > 0 ? (
+        <EditorialSection title={networkListTitle(networkListKind)} subtitle={networkListSubtitle(networkListKind)}>
+          <EditorialCanvas variant="page" bodyStyle={{ padding: 16 }}>
+            {networkListKind === "followers" ? (
+              <FollowersList people={networkListItems} onPreview={setPreviewPerson} />
+            ) : (
+              <FollowingList people={networkListItems} onPreview={setPreviewPerson} />
+            )}
+          </EditorialCanvas>
+        </EditorialSection>
+      ) : null}
+
+      {networkListKind && (networkListLoading || networkListError || networkListItems.length === 0) ? (
+        <EditorialPanel variant="empty" radius={18} padding="12px 14px" style={styles.networkInlineNotice}>
+          <strong>{networkListKind === "followers" ? "Seguidores" : "Seguindo"}</strong>
+          <span>
+            {networkListLoading
+              ? "Abrindo sua rede real..."
+              : networkListError
+                ? `Contagem disponível: ${networkListKind === "followers" ? safeSummary.followers : safeSummary.following}. A lista detalhada ainda não está exposta pela API.`
+                : "Nenhuma pessoa retornada para esta lista neste momento."}
+          </span>
+        </EditorialPanel>
+      ) : null}
+
+      <div className="hdud-network-flow-grid" style={styles.hesFlowGrid}>
+        <main style={styles.hesMainFlow}>
+          <EditorialSection
+            title="Convites recebidos"
+            subtitle="Pedidos de conexão aguardando sua decisão."
+          >
+            {receivedInvites.length === 0 ? (
+              <EditorialEmptyState
+                title="Nenhum convite pendente"
+                description="Quando alguém quiser se aproximar da sua história, o convite aparecerá aqui."
+                icon="⌁"
               />
-            ))}
-          </section>
-
-          <section style={styles.section}>
-            <div style={styles.sectionHeader}>
-              <div>
-                <div style={styles.sectionEyebrow}>Descoberta</div>
-                <h2 style={styles.sectionTitle}>Pessoas para descobrir</h2>
+            ) : (
+              <div style={styles.hesStack}>
+                {receivedInvites.map((i: any) => (
+                  <InviteCard
+                    key={i.invite_id}
+                    invite={i}
+                    onAccept={() => void acceptInvite(i.invite_id)}
+                    onReject={() => void rejectInvite(i.invite_id)}
+                  />
+                ))}
               </div>
-              <div style={styles.sectionMeta}>
+            )}
+          </EditorialSection>
+
+          <EditorialSection
+            title="Pessoas para descobrir"
+            subtitle="Sugestões reais da sua rede e busca por pessoas próximas da sua narrativa."
+            actions={
+              <span style={styles.hesSectionMeta}>
                 {search.trim().length >= 2
                   ? `${visiblePeople.length} resultados`
                   : `${visiblePeople.length} sugestões ativas`}
-              </div>
-            </div>
+              </span>
+            }
+          >
+            <EditorialCanvas variant="page" bodyStyle={{ padding: 16 }}>
+              <NetworkSearchBar value={search} onChange={scheduleSearch} searching={searching} />
 
-            <SearchBox value={search} onChange={scheduleSearch} searching={searching} />
+              {error ? <div style={styles.errorBox}>{error}</div> : null}
 
-            {error ? <div style={styles.errorBox}>{error}</div> : null}
-
-            {visiblePeople.length === 0 ? (
-              <div style={styles.card}>
-                <div style={styles.cardTitle}>
-                  {search.trim().length >= 2
-                    ? "Nenhum usuário encontrado"
-                    : "Sua rede está começando a ganhar forma"}
-                </div>
-                <div style={styles.vanitySubtitle}>
-                  {search.trim().length >= 2
-                    ? "Tente buscar por outro nome, email ou author code."
-                    : "Ainda não encontramos sugestões humanas válidas para você neste momento."}
-                </div>
-              </div>
-            ) : (
-              visiblePeople.map((p) => (
-                <SuggestionCard
-                  key={p.id}
-                  person={p}
-                  busy={busyId === p.id}
-                  onToggleFollow={() => void toggleFollow(p)}
+              {visiblePeople.length === 0 ? (
+                <EditorialEmptyState
+                  title={search.trim().length >= 2 ? "Nenhum usuário encontrado" : "Sua rede está começando a ganhar forma"}
+                  description={
+                    search.trim().length >= 2
+                      ? "Tente buscar por outro nome, email ou author code."
+                      : "Ainda não encontramos sugestões humanas válidas para você neste momento."
+                  }
+                  icon="◎"
                 />
-              ))
-            )}
-          </section>
-        </div>
-      </main>
-
-      <aside style={styles.right}>
-        <div style={styles.stickyRail}>
-          <section style={styles.sectionCompact}>
-            <div style={styles.sectionEyebrow}>Inteligência de rede</div>
-            <h3 style={styles.railTitle}>Quem você deveria conhecer agora</h3>
-
-            {smartInsights.map((item) => (
-              <SmartInsightCard key={item.id} item={item} />
-            ))}
-          </section>
-
-          <section style={styles.sectionCompact}>
-            <div style={styles.sectionEyebrow}>Vaidade social</div>
-            <h3 style={styles.railTitle}>Sua rede em movimento</h3>
-
-            {vanityFeed.map((item) => (
-              <VanityCard key={item.id} item={item} />
-            ))}
-          </section>
-
-          <section style={styles.sectionCompact}>
-            <div style={styles.sectionEyebrow}>Sua órbita</div>
-            <h3 style={styles.railTitle}>Sinais sociais próximos</h3>
-
-            {orbitFeed.length === 0 ? (
-              <div style={styles.card}>
-                <div style={styles.vanitySubtitle}>
-                  Suas próximas conexões aparecerão aqui conforme a rede começar a ganhar vida.
+              ) : (
+                <div style={styles.hesStack}>
+                  {visiblePeople.map((p) => (
+                    <SuggestedAuthorCard
+                      key={p.id}
+                      person={p}
+                      busy={busyId === p.id}
+                      onToggleFollow={() => void toggleFollow(p)}
+                      onPreview={setPreviewPerson}
+                    />
+                  ))}
                 </div>
-              </div>
-            ) : (
-              orbitFeed.map((item) => <OrbitCard key={item.id} item={item} />)
-            )}
-          </section>
+              )}
+            </EditorialCanvas>
+          </EditorialSection>
+        </main>
 
-          <CTAExpandCard />
-        </div>
-      </aside>
+        <aside style={styles.hesAsideFlow}>
+          <NetworkInsights insights={smartInsights} orbit={orbitFeed} topPeople={visiblePeople} />
+
+          <EditorialSection title="Presença social">
+            <EditorialPanel variant="soft" radius={20} padding="14px 14px">
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
+                <MetricMini value={safeSummary.followers} label="Seguidores" />
+                <MetricMini value={safeSummary.following} label="Seguindo" />
+              </div>
+              <div style={{ marginTop: 10, color: "var(--hdud-muted)", fontSize: 12, fontWeight: 800, lineHeight: 1.45 }}>
+                {safeSummary.newFollowers > 0
+                  ? `+${safeSummary.newFollowers} pessoas começaram a acompanhar sua narrativa nesta semana.`
+                  : "Sua rede está em formação, sem criar uma coluna lateral longa quando ainda há poucos sinais."}
+              </div>
+            </EditorialPanel>
+          </EditorialSection>
+
+          {orbitFeed.length > 0 ? (
+            <EditorialSection title="Sua órbita">
+              <div style={styles.hesStackSmall}>
+                {orbitFeed.slice(0, 2).map((item) => <OrbitCard key={item.id} item={item} />)}
+              </div>
+            </EditorialSection>
+          ) : null}
+        </aside>
+      </div>
+
+      <ProfilePreviewModal
+        open={!!previewPerson}
+        person={previewPerson}
+        busy={previewPerson ? busyId === previewPerson.id : false}
+        onClose={() => setPreviewPerson(null)}
+        onConnect={
+          previewPerson && previewPerson.relationState === "invitable"
+            ? () => void toggleFollow(previewPerson)
+            : undefined
+        }
+      />
     </div>
   );
 }
@@ -1327,43 +1557,175 @@ export default function NetworkPage() {
 
 const styles: Record<string, React.CSSProperties> = {
   page: {
-    display: "grid",
-    gridTemplateColumns: "196px minmax(0, 1fr) 228px",
-    gap: "12px",
     width: "100%",
-    maxWidth: 1096,
+    maxWidth: 1120,
     margin: "0 auto",
-    padding: "8px 0 22px",
+    padding: "0 8px 34px",
     boxSizing: "border-box",
     background: "transparent",
     minHeight: "100%",
+    display: "flex",
+    flexDirection: "column",
+    gap: 18,
+  },
+
+  hesFlowGrid: {
+    display: "grid",
+    gridTemplateColumns: "minmax(0, 1fr) minmax(300px, 350px)",
+    gap: 18,
     alignItems: "start",
-  },
-
-  left: {
-    minWidth: 0,
-  },
-
-  center: {
-    minWidth: 0,
-  },
-
-  centerInner: {
     width: "100%",
-    maxWidth: "100%",
-  },
-
-  right: {
     minWidth: 0,
   },
 
-  stickyRail: {
-    position: "sticky",
-    top: "12px",
-    maxHeight: "calc(100vh - 24px)",
-    overflowY: "auto",
-    overflowX: "hidden",
-    paddingRight: 2,
+  hesMainFlow: {
+    minWidth: 0,
+    display: "flex",
+    flexDirection: "column",
+    gap: 18,
+  },
+
+  hesAsideFlow: {
+    minWidth: 0,
+    display: "flex",
+    flexDirection: "column",
+    gap: 16,
+    position: "relative",
+    top: "auto",
+    overflow: "visible",
+    maxHeight: "none",
+  },
+
+  hesStack: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 12,
+  },
+
+  hesStackSmall: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 10,
+  },
+
+  networkSummaryPanel: {
+    display: "flex",
+    flexDirection: "column",
+    gap: 10,
+  },
+
+  networkSummaryActions: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    flexWrap: "wrap",
+    gap: 10,
+  },
+
+  networkInlineNotice: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    color: "var(--hdud-muted)",
+    fontSize: 12,
+    fontWeight: 820,
+    textAlign: "center",
+  },
+
+  networkListGrid: {
+    display: "grid",
+    gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+    gap: 10,
+  },
+
+  networkListRow: {
+    border: "1px solid color-mix(in srgb, var(--hdud-border) 72%, transparent)",
+    background: "var(--hdud-tone-page-bg)",
+  },
+
+  networkListIdentity: {
+    display: "grid",
+    gridTemplateColumns: "auto minmax(0, 1fr)",
+    gap: 12,
+    alignItems: "center",
+  },
+
+  networkListName: {
+    color: "var(--hdud-text)",
+    fontSize: 14,
+    lineHeight: 1.2,
+    fontWeight: 950,
+    letterSpacing: "-0.025em",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+
+  networkListMeta: {
+    marginTop: 4,
+    color: "var(--hdud-muted)",
+    fontSize: 12,
+    lineHeight: 1.35,
+    fontWeight: 780,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+
+  networkListSignal: {
+    marginTop: 5,
+    color: "color-mix(in srgb, var(--hdud-muted) 78%, transparent)",
+    fontSize: 11,
+    lineHeight: 1.3,
+    fontWeight: 820,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+
+  hesToolbarTitle: {
+    color: "var(--hdud-text)",
+    fontSize: 16,
+    fontWeight: 980,
+    letterSpacing: "-0.035em",
+  },
+
+  hesToolbarSubtitle: {
+    marginTop: 3,
+    color: "var(--hdud-muted)",
+    fontSize: 12,
+    fontWeight: 800,
+    lineHeight: 1.35,
+  },
+
+  hesToolbarPills: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    gap: 8,
+    flexWrap: "wrap",
+  },
+
+  hesPill: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: 34,
+    borderRadius: 999,
+    padding: "7px 11px",
+    border: "1px solid color-mix(in srgb, var(--hdud-border) 74%, transparent)",
+    background: "var(--hdud-tone-page-bg)",
+    color: "var(--hdud-text)",
+    fontSize: 12,
+    fontWeight: 930,
+  },
+
+  hesSectionMeta: {
+    color: "var(--hdud-muted)",
+    fontSize: 12,
+    fontWeight: 850,
+    whiteSpace: "nowrap",
   },
 
   section: {
@@ -1387,7 +1749,7 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 800,
     letterSpacing: "0.08em",
     textTransform: "uppercase",
-    color: "#8a7f73",
+    color: "var(--hdud-muted)",
     marginBottom: 4,
   },
 
@@ -1395,7 +1757,7 @@ const styles: Record<string, React.CSSProperties> = {
     margin: 0,
     fontSize: 21,
     lineHeight: 1.08,
-    color: "#0f172a",
+    color: "var(--hdud-text)",
   },
 
   sectionMeta: {
@@ -1409,16 +1771,16 @@ const styles: Record<string, React.CSSProperties> = {
     margin: "0 0 8px 0",
     fontSize: 14,
     lineHeight: 1.18,
-    color: "#0f172a",
+    color: "var(--hdud-text)",
   },
 
   card: {
-    background: "rgba(255,255,255,0.92)",
-    borderRadius: 16,
+    background: "linear-gradient(180deg, color-mix(in srgb, var(--hdud-surface) 99%, var(--hdud-surface)), color-mix(in srgb, var(--hdud-surface-2) 95%, var(--hdud-surface)))",
+    borderRadius: 22,
     padding: 13,
     marginBottom: 7,
-    boxShadow: "0 8px 20px rgba(15, 23, 42, 0.045)",
-    border: "1px solid rgba(15, 23, 42, 0.06)",
+    boxShadow: "0 18px 46px color-mix(in srgb, var(--hdud-shadow-2) 10%, transparent), inset 0 1px 0 rgba(255,255,255,0.28)",
+    border: "1px solid color-mix(in srgb, var(--hdud-border) 72%, transparent)",
     transition: "all 0.2s ease",
     backdropFilter: "blur(8px)",
     boxSizing: "border-box",
@@ -1473,14 +1835,14 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 800,
     letterSpacing: "0.08em",
     textTransform: "uppercase",
-    color: "#8a7f73",
+    color: "var(--hdud-muted)",
     marginBottom: 6,
   },
 
   cardTitle: {
     fontSize: 15,
     fontWeight: 850,
-    color: "#0f172a",
+    color: "var(--hdud-text)",
     marginBottom: 12,
   },
 
@@ -1488,7 +1850,7 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 19,
     lineHeight: 1.12,
     fontWeight: 800,
-    color: "#0f172a",
+    color: "var(--hdud-text)",
     marginBottom: 7,
   },
 
@@ -1496,7 +1858,7 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 20,
     lineHeight: 1.05,
     fontWeight: 800,
-    color: "#0f172a",
+    color: "var(--hdud-text)",
     marginBottom: 12,
   },
 
@@ -1517,13 +1879,13 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 23,
     fontWeight: 800,
     lineHeight: 1,
-    color: "#111827",
+    color: "var(--hdud-text)",
     marginBottom: 6,
   },
 
   presenceLabel: {
     fontSize: 12,
-    color: "#6b7280",
+    color: "var(--hdud-muted)",
   },
 
   presenceHighlight: {
@@ -1546,11 +1908,11 @@ const styles: Record<string, React.CSSProperties> = {
     gap: 12,
     marginBottom: 7,
     fontSize: 12,
-    color: "#111827",
+    color: "var(--hdud-text)",
   },
 
   presenceLineLabel: {
-    color: "#5f6368",
+    color: "var(--hdud-muted)",
     lineHeight: 1.35,
   },
 
@@ -1577,14 +1939,14 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 15,
     lineHeight: 1.18,
     fontWeight: 800,
-    color: "#0f172a",
+    color: "var(--hdud-text)",
     marginBottom: 6,
   },
 
   progressSubtitle: {
     fontSize: 12,
     lineHeight: 1.42,
-    color: "#5f6368",
+    color: "var(--hdud-muted)",
     marginBottom: 7,
   },
 
@@ -1608,7 +1970,7 @@ const styles: Record<string, React.CSSProperties> = {
     justifyContent: "space-between",
     gap: 12,
     fontSize: 12,
-    color: "#6b7280",
+    color: "var(--hdud-muted)",
   },
 
   quickAction: {
@@ -1628,7 +1990,7 @@ const styles: Record<string, React.CSSProperties> = {
     padding: "10px 12px",
     borderRadius: 12,
     border: "1px solid rgba(15, 23, 42, 0.12)",
-    background: "#fff",
+    background: "var(--hdud-tone-page-bg)",
     fontSize: 14,
     outline: "none",
     boxSizing: "border-box",
@@ -1636,7 +1998,7 @@ const styles: Record<string, React.CSSProperties> = {
 
   searchHint: {
     fontSize: 12,
-    color: "#8a8f98",
+    color: "var(--hdud-muted)",
     marginTop: 6,
   },
 
@@ -1678,7 +2040,7 @@ const styles: Record<string, React.CSSProperties> = {
 
   actionMicrocopy: {
     fontSize: 11,
-    color: "#8a8f98",
+    color: "var(--hdud-muted)",
     textAlign: "right",
     lineHeight: 1.35,
   },
@@ -1710,7 +2072,7 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 800,
     letterSpacing: "0.06em",
     textTransform: "uppercase",
-    color: "#8a7f73",
+    color: "var(--hdud-muted)",
     marginBottom: 7,
   },
 
@@ -1725,7 +2087,7 @@ const styles: Record<string, React.CSSProperties> = {
     width: 7,
     height: 7,
     borderRadius: "50%",
-    background: "#0f172a",
+    background: "var(--hdud-text)",
     flexShrink: 0,
   },
 
@@ -1747,12 +2109,12 @@ const styles: Record<string, React.CSSProperties> = {
 
   mutualBadgeActive: {
     background: "rgba(15, 23, 42, 0.08)",
-    color: "#0f172a",
+    color: "var(--hdud-text)",
   },
 
   mutualBadgeMuted: {
     background: "rgba(15, 23, 42, 0.04)",
-    color: "#6b7280",
+    color: "var(--hdud-muted)",
   },
 
   scoreBadge: {
@@ -1761,7 +2123,7 @@ const styles: Record<string, React.CSSProperties> = {
     background: "rgba(15, 23, 42, 0.06)",
     padding: "4px 8px",
     borderRadius: 8,
-    color: "#0f172a",
+    color: "var(--hdud-text)",
   },
 
   avatarLarge: {
@@ -1804,14 +2166,14 @@ const styles: Record<string, React.CSSProperties> = {
   name: {
     fontWeight: 800,
     fontSize: 23,
-    color: "#0f172a",
+    color: "var(--hdud-text)",
     lineHeight: 1.05,
   },
 
   headline: {
     fontSize: 12,
     lineHeight: 1.32,
-    color: "#5f6368",
+    color: "var(--hdud-muted)",
     marginBottom: 6,
   },
 
@@ -1821,7 +2183,7 @@ const styles: Record<string, React.CSSProperties> = {
     gap: 8,
     flexWrap: "wrap",
     fontSize: 12,
-    color: "#8a8f98",
+    color: "var(--hdud-muted)",
   },
 
   reasonBox: {
@@ -1837,7 +2199,7 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 800,
     letterSpacing: "0.06em",
     textTransform: "uppercase",
-    color: "#8a7f73",
+    color: "var(--hdud-muted)",
     marginBottom: 6,
   },
 
@@ -1865,14 +2227,14 @@ const styles: Record<string, React.CSSProperties> = {
     fontWeight: 800,
     letterSpacing: "0.06em",
     textTransform: "uppercase",
-    color: "#8a7f73",
+    color: "var(--hdud-muted)",
     marginBottom: 6,
   },
 
   previewText: {
     fontSize: 13,
     lineHeight: 1.42,
-    color: "#111827",
+    color: "var(--hdud-text)",
     fontStyle: "italic",
   },
 
@@ -1880,7 +2242,7 @@ const styles: Record<string, React.CSSProperties> = {
     padding: "8px 12px",
     borderRadius: 12,
     border: "none",
-    background: "#0f172a",
+    background: "var(--hdud-text)",
     color: "#fff",
     cursor: "pointer",
     fontWeight: 700,
@@ -1911,7 +2273,7 @@ const styles: Record<string, React.CSSProperties> = {
     padding: "8px 12px",
     borderRadius: 12,
     border: "none",
-    background: "#0d7a38",
+    background: "var(--hdud-tone-accent)",
     color: "#fff",
     cursor: "pointer",
     fontWeight: 700,
@@ -1922,8 +2284,8 @@ const styles: Record<string, React.CSSProperties> = {
     padding: "8px 12px",
     borderRadius: 12,
     border: "1px solid rgba(15, 23, 42, 0.12)",
-    background: "#fff",
-    color: "#0f172a",
+    background: "var(--hdud-tone-page-bg)",
+    color: "var(--hdud-text)",
     cursor: "pointer",
     fontWeight: 700,
     fontSize: 13,
@@ -1949,7 +2311,7 @@ const styles: Record<string, React.CSSProperties> = {
   orbitTitle: {
     fontSize: 12,
     lineHeight: 1.34,
-    color: "#111827",
+    color: "var(--hdud-text)",
     marginBottom: 4,
   },
 
@@ -1957,14 +2319,14 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 12,
     lineHeight: 1.32,
     fontWeight: 800,
-    color: "#111827",
+    color: "var(--hdud-text)",
     marginBottom: 6,
   },
 
   vanitySubtitle: {
     fontSize: 12,
     lineHeight: 1.45,
-    color: "#5f6368",
+    color: "var(--hdud-muted)",
     marginBottom: 6,
   },
 
@@ -1972,19 +2334,19 @@ const styles: Record<string, React.CSSProperties> = {
     fontSize: 12,
     lineHeight: 1.32,
     fontWeight: 800,
-    color: "#111827",
+    color: "var(--hdud-text)",
     marginBottom: 6,
   },
 
   smartInsightSubtitle: {
     fontSize: 12,
     lineHeight: 1.5,
-    color: "#5f6368",
+    color: "var(--hdud-muted)",
   },
 
   time: {
     fontSize: 12,
-    color: "#8a8f98",
+    color: "var(--hdud-muted)",
     marginTop: 2,
   },
 
@@ -2000,7 +2362,7 @@ const styles: Record<string, React.CSSProperties> = {
     padding: 9,
     borderRadius: 11,
     border: "none",
-    background: "#0f172a",
+    background: "var(--hdud-text)",
     color: "#fff",
     cursor: "pointer",
     fontWeight: 800,

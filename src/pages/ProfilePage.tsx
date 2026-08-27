@@ -1,8 +1,11 @@
 // C:\HDUD_DATA\hdud-web-app\src\pages\ProfilePage.tsx
+// GO LIVE 004.8 — Perfil consolidado na linguagem HES, preservando API, avatar, dirty-state e fluxo existente.
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { apiGet, apiPut, ApiError } from "../lib/api";
+import { useAuth } from "../context/AuthContext";
 
+import { IdentityPage } from "../components/identity";
 type MeProfile = {
   author_id: number;
   email: string | null;
@@ -54,6 +57,50 @@ function getAnyToken(): string | null {
     localStorage.getItem("access_token") ||
     localStorage.getItem("token") ||
     null
+  );
+}
+
+function withCacheBust(url: string, version: number): string {
+  const raw = String(url || "").trim();
+  if (!raw) return "";
+
+  const separator = raw.includes("?") ? "&" : "?";
+  return `${raw}${separator}v=${version}`;
+}
+
+const PROFILE_DIRTY_MESSAGE =
+  "Você tem alterações não salvas no Perfil. Deseja sair sem salvar?";
+
+function persistProfileDirtyState(dirty: boolean) {
+  try {
+    if (dirty) {
+      localStorage.setItem(
+        "HDUD_DIRTY",
+        JSON.stringify({
+          dirty: true,
+          source: "profile",
+          message: PROFILE_DIRTY_MESSAGE,
+        }),
+      );
+    } else {
+      const current = localStorage.getItem("HDUD_DIRTY");
+      const parsed = current ? JSON.parse(current) : null;
+      if (!parsed || parsed.source === "profile") {
+        localStorage.removeItem("HDUD_DIRTY");
+      }
+    }
+  } catch {
+    // localStorage indisponível: o evento em memória ainda mantém o Shell sincronizado.
+  }
+
+  window.dispatchEvent(
+    new CustomEvent("hdud:dirty", {
+      detail: {
+        dirty,
+        source: "profile",
+        message: PROFILE_DIRTY_MESSAGE,
+      },
+    }),
   );
 }
 
@@ -123,17 +170,20 @@ function StatusMessage({
 }
 
 export default function ProfilePage() {
+  const { profile: authProfile, setProfile: setAuthProfile } = useAuth();
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
 
-  const [profile, setProfile] = useState<MeProfile | null>(null);
+  const [profile, setLocalProfile] = useState<MeProfile | null>(null);
 
   const [namePublic, setNamePublic] = useState("");
   const [bioShort, setBioShort] = useState("");
   const [location, setLocation] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
+  const [avatarVersion, setAvatarVersion] = useState(() => Date.now());
 
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -183,22 +233,10 @@ export default function ProfilePage() {
   }, [dirty]);
 
   useEffect(() => {
-    window.dispatchEvent(
-      new CustomEvent("hdud:dirty", {
-        detail: {
-          dirty,
-          source: "profile",
-          message: "Você tem alterações não salvas no Perfil. Deseja sair sem salvar?",
-        },
-      })
-    );
+    persistProfileDirtyState(dirty);
 
     return () => {
-      window.dispatchEvent(
-        new CustomEvent("hdud:dirty", {
-          detail: { dirty: false, source: "profile" },
-        })
-      );
+      persistProfileDirtyState(false);
     };
   }, [dirty]);
 
@@ -265,7 +303,40 @@ export default function ProfilePage() {
     });
   }
 
-  async function load(cancelled: { current: boolean }) {
+  function syncGlobalProfile(me: MeProfile, cacheBustVersion?: number) {
+    const canonicalAvatar = String(me.avatar_url || "").trim();
+    const absoluteAvatar = canonicalAvatar ? toAbsoluteCdnUrl(canonicalAvatar) : "";
+    const globalAvatar =
+      absoluteAvatar && cacheBustVersion
+        ? withCacheBust(absoluteAvatar, cacheBustVersion)
+        : absoluteAvatar || canonicalAvatar || null;
+
+    setAuthProfile({
+      ...(authProfile || {}),
+      ...me,
+      author_id: me.author_id,
+      authorId: me.author_id,
+      name: me.name_public,
+      display_name: me.name_public,
+      name_public: me.name_public,
+      bio: me.bio_short,
+      bio_short: me.bio_short,
+      headline: me.location || "",
+      location: me.location,
+      avatar_url: globalAvatar,
+    });
+
+    window.dispatchEvent(
+      new CustomEvent("hdud:profile-updated", {
+        detail: { profile: me, avatarVersion: cacheBustVersion || null },
+      }),
+    );
+  }
+
+  async function load(
+    cancelled: { current: boolean },
+    options?: { avatarVersion?: number },
+  ) {
     setLoading(true);
     setError(null);
     setStatus(null);
@@ -274,7 +345,8 @@ export default function ProfilePage() {
       const me = await apiGet<MeProfile>("/me/profile");
       if (cancelled.current) return;
 
-      setProfile(me);
+      setLocalProfile(me);
+      syncGlobalProfile(me, options?.avatarVersion);
 
       const np = me.name_public ?? "";
       const bs = me.bio_short ?? "";
@@ -338,10 +410,34 @@ export default function ProfilePage() {
 
       await apiPut("/me/profile", payload);
 
-      const cancelled = { current: false };
-      await load(cancelled);
+      // Recarrega a representação canônica persistida e, antes de atualizar os
+      // inputs, redefine explicitamente a baseline do dirty-state. Isso evita
+      // a janela em que o formulário já foi salvo, mas ainda compara os campos
+      // com a referência anterior.
+      const me = await apiGet<MeProfile>("/me/profile");
 
-      window.dispatchEvent(new CustomEvent("hdud:profile-updated"));
+      const np = me.name_public ?? "";
+      const bs = me.bio_short ?? "";
+      const lc = me.location ?? "";
+      const av = me.avatar_url ?? "";
+
+      initialRef.current = {
+        namePublic: np,
+        bioShort: bs,
+        location: lc,
+        avatarUrl: av,
+      };
+
+      setLocalProfile(me);
+      setNamePublic(np);
+      setBioShort(bs);
+      setLocation(lc);
+      setAvatarUrl(av);
+      syncGlobalProfile(me);
+
+      // Garante que App.tsx e AppShell recebam imediatamente o estado limpo,
+      // mesmo antes do próximo ciclo de renderização do React.
+      persistProfileDirtyState(false);
 
       setStatus("Perfil atualizado com sucesso.");
       setTimeout(() => setStatus(null), 1800);
@@ -411,17 +507,24 @@ export default function ProfilePage() {
         throw new Error("Upload OK, mas avatar_url não retornou.");
       }
 
+      const nextAvatarVersion = Date.now();
+      setAvatarVersion(nextAvatarVersion);
       setAvatarUrl(newUrl);
 
       setAvatarCheck("idle");
       setAvatarHint(null);
 
-      void checkAvatar(newUrl);
+      void checkAvatar(withCacheBust(newUrl, nextAvatarVersion));
 
-      window.dispatchEvent(new CustomEvent("hdud:profile-updated"));
+      const immediateProfile: MeProfile = {
+        ...(profile as MeProfile),
+        avatar_url: newUrl,
+      };
+      setLocalProfile(immediateProfile);
+      syncGlobalProfile(immediateProfile, nextAvatarVersion);
 
       const cancelled = { current: false };
-      await load(cancelled);
+      await load(cancelled, { avatarVersion: nextAvatarVersion });
 
       setStatus("Avatar atualizado.");
       setTimeout(() => setStatus(null), 1800);
@@ -502,7 +605,9 @@ export default function ProfilePage() {
       ? toAbsoluteCdnUrl(avatarUrl)
       : "";
 
-  const avatarPreview = avatarAbsolute || "";
+  const avatarPreview = avatarAbsolute
+    ? withCacheBust(avatarAbsolute, avatarVersion)
+    : "";
 
   const profileLocation =
     String(location || profile?.location || "").trim();
@@ -517,112 +622,18 @@ export default function ProfilePage() {
   const ui = {
     page: {
       width: "100%",
-      maxWidth: 1180,
+      maxWidth: 1400,
       margin: "0 auto",
       padding: "8px 0 42px",
       overflowX: "hidden",
     } as React.CSSProperties,
 
-    hero: {
-      position: "relative",
-      overflow: "hidden",
-      borderRadius: 30,
-      border: "1px solid var(--hdud-border)",
-      background:
-        `
-          radial-gradient(
-            900px 480px at 12% 18%,
-            rgba(120,90,255,0.12),
-            transparent 60%
-          ),
-          radial-gradient(
-            800px 400px at 88% 12%,
-            rgba(46,160,90,0.08),
-            transparent 64%
-          ),
-          linear-gradient(
-            180deg,
-            rgba(255,255,255,0.96) 0%,
-            rgba(250,248,242,0.98) 100%
-          )
-        `,
-      boxShadow: "0 24px 70px rgba(15,23,42,0.10)",
-      padding: "28px",
-      marginBottom: 18,
-    } as React.CSSProperties,
 
-    heroNoise: {
-      position: "absolute",
-      inset: 0,
-      opacity: 0.06,
-      pointerEvents: "none",
-      background:
-        `
-          repeating-linear-gradient(
-            0deg,
-            rgba(15,23,42,0.08),
-            rgba(15,23,42,0.08) 1px,
-            transparent 2px,
-            transparent 7px
-          )
-        `,
-    } as React.CSSProperties,
 
-    heroContent: {
-      position: "relative",
-      zIndex: 1,
-      display: "grid",
-      gridTemplateColumns: "160px minmax(0,1fr) auto",
-      gap: 24,
-      alignItems: "center",
-    } as React.CSSProperties,
 
-    heroAvatarWrap: {
-      position: "relative",
-      width: 160,
-      height: 160,
-      borderRadius: 36,
-      overflow: "hidden",
-      border: "1px solid rgba(255,255,255,0.55)",
-      background: "rgba(255,255,255,0.72)",
-      boxShadow:
-        `
-          0 24px 70px rgba(15,23,42,0.18),
-          inset 0 1px 0 rgba(255,255,255,0.72)
-        `,
-      flexShrink: 0,
-    } as React.CSSProperties,
 
-    heroAvatarGlow: {
-      position: "absolute",
-      inset: -14,
-      borderRadius: 44,
-      background:
-        "radial-gradient(circle, rgba(124,58,237,0.18) 0%, rgba(124,58,237,0) 72%)",
-      filter: "blur(14px)",
-      zIndex: 0,
-      pointerEvents: "none",
-    } as React.CSSProperties,
 
-    heroAvatar: {
-      position: "relative",
-      zIndex: 1,
-      width: "100%",
-      height: "100%",
-      objectFit: "cover",
-      display: "block",
-    } as React.CSSProperties,
 
-    heroInitials: {
-      width: "100%",
-      height: "100%",
-      display: "grid",
-      placeItems: "center",
-      fontWeight: 950,
-      fontSize: 44,
-      letterSpacing: "-0.04em",
-      color: "var(--hdud-text)",
-    } as React.CSSProperties,
 
     eyebrow: {
       fontSize: 11,
@@ -633,22 +644,7 @@ export default function ProfilePage() {
       marginBottom: 8,
     } as React.CSSProperties,
 
-    heroTitle: {
-      margin: 0,
-      fontSize: 54,
-      lineHeight: 0.92,
-      letterSpacing: "-0.06em",
-      fontWeight: 950,
-      maxWidth: 760,
-    } as React.CSSProperties,
 
-    heroMeta: {
-      display: "flex",
-      alignItems: "center",
-      gap: 10,
-      flexWrap: "wrap",
-      marginTop: 16,
-    } as React.CSSProperties,
 
     metaPill: {
       display: "inline-flex",
@@ -663,22 +659,7 @@ export default function ProfilePage() {
       backdropFilter: "blur(12px)",
     } as React.CSSProperties,
 
-    manifesto: {
-      marginTop: 22,
-      fontSize: 17,
-      lineHeight: 1.7,
-      maxWidth: 780,
-      color: "rgba(15,23,42,0.78)",
-      fontWeight: 650,
-    } as React.CSSProperties,
 
-    heroActions: {
-      display: "flex",
-      flexDirection: "column",
-      gap: 10,
-      alignItems: "stretch",
-      minWidth: 180,
-    } as React.CSSProperties,
 	    heroActionHint: {
       fontSize: 11,
       fontWeight: 800,
@@ -687,11 +668,30 @@ export default function ProfilePage() {
       lineHeight: 1.35,
     } as React.CSSProperties,
 
+    profileActions: {
+      display: "flex",
+      alignItems: "center",
+      justifyContent: "flex-end",
+      gap: 10,
+      flexWrap: "wrap",
+      marginLeft: "auto",
+    } as React.CSSProperties,
+
+    profileActionHint: {
+      width: "100%",
+      marginTop: 6,
+      fontSize: 11,
+      fontWeight: 800,
+      color: "var(--hdud-muted)",
+      textAlign: "right",
+      lineHeight: 1.35,
+    } as React.CSSProperties,
+
     layout: {
       display: "grid",
-      gridTemplateColumns: "minmax(0, 1.12fr) minmax(320px, 0.88fr)",
-      gap: 16,
-      alignItems: "start",
+      gridTemplateColumns: "minmax(0, 1.08fr) minmax(420px, 0.92fr)",
+      gap: 18,
+      alignItems: "stretch",
     } as React.CSSProperties,
 
     card: {
@@ -699,9 +699,11 @@ export default function ProfilePage() {
       border: "1px solid var(--hdud-border)",
       background: "var(--hdud-card)",
       boxShadow: "var(--hdud-shadow-1)",
-      padding: 18,
+      padding: 24,
       minWidth: 0,
       overflow: "hidden",
+      display: "flex",
+      flexDirection: "column",
     } as React.CSSProperties,
 
     cardSoft: {
@@ -710,17 +712,20 @@ export default function ProfilePage() {
       background:
         "linear-gradient(180deg, var(--hdud-surface), var(--hdud-surface-2))",
       boxShadow: "var(--hdud-shadow-1)",
-      padding: 18,
+      padding: 24,
       minWidth: 0,
       overflow: "hidden",
+      display: "flex",
+      flexDirection: "column",
     } as React.CSSProperties,
 
     sectionHead: {
       display: "flex",
       justifyContent: "space-between",
-      gap: 12,
+      gap: 16,
       alignItems: "flex-start",
-      marginBottom: 16,
+      marginBottom: 24,
+      minHeight: 92,
     } as React.CSSProperties,
 
     sectionTitle: {
@@ -778,17 +783,18 @@ export default function ProfilePage() {
       border: "1px solid var(--hdud-border)",
       background:
         "radial-gradient(500px 260px at 50% 0%, var(--hdud-accent-bg), transparent 62%), var(--hdud-surface-2)",
-      padding: 16,
+      padding: 18,
+      minHeight: 255,
       display: "grid",
       placeItems: "center",
     } as React.CSSProperties,
 
     avatarPreviewBox: {
-      width: 190,
-      height: 190,
+      width: 240,
+      height: 240,
       borderRadius: 42,
       border: "1px solid rgba(255,255,255,0.64)",
-      background: "rgba(255,255,255,0.62)",
+      background: "transparent",
       overflow: "hidden",
       display: "grid",
       placeItems: "center",
@@ -915,26 +921,6 @@ export default function ProfilePage() {
       }
 
       @media (max-width: 1100px) {
-        .hdud-profile-hero-content {
-          grid-template-columns: 132px minmax(0, 1fr) !important;
-        }
-
-        .hdud-profile-hero-actions {
-          grid-column: 1 / -1 !important;
-          flex-direction: row !important;
-          justify-content: flex-start !important;
-        }
-
-        .hdud-profile-hero-avatar-wrap {
-          width: 132px !important;
-          height: 132px !important;
-          border-radius: 32px !important;
-        }
-
-        .hdud-profile-hero-title {
-          font-size: 42px !important;
-        }
-
         .hdud-profile-layout {
           grid-template-columns: minmax(0, 1fr) !important;
         }
@@ -944,93 +930,36 @@ export default function ProfilePage() {
         }
       }
 
-      @media (max-width: 720px) {
-        .hdud-profile-hero {
-          padding: 18px !important;
-          border-radius: 24px !important;
+      @media (max-width: 760px) {
+        .hdud-profile-section-head {
+          flex-direction: column !important;
         }
 
-        .hdud-profile-hero-content {
-          grid-template-columns: minmax(0, 1fr) !important;
+        .hdud-profile-actions {
+          width: 100% !important;
+          justify-content: flex-start !important;
+          margin-left: 0 !important;
         }
 
-        .hdud-profile-hero-avatar-wrap {
-          width: 118px !important;
-          height: 118px !important;
+        .hdud-profile-actions > button {
+          flex: 1 1 140px !important;
         }
 
-        .hdud-profile-hero-title {
-          font-size: 34px !important;
-          line-height: 0.98 !important;
+        .hdud-profile-action-hint {
+          text-align: left !important;
+        }
+
+        .hdud-profile-layout > main,
+        .hdud-profile-layout > aside {
+          padding: 16px !important;
         }
       }
     `,
   };
 
   return (
-    <div className="hdud-page" style={ui.page}>
+    <IdentityPage style={ui.page}>
       <style>{ui.mobileStyle}</style>
-
-      <section className="hdud-profile-hero" style={ui.hero}>
-        <div style={ui.heroNoise} />
-
-        <div className="hdud-profile-hero-content" style={ui.heroContent}>
-          <div style={{ position: "relative" }}>
-            <div style={ui.heroAvatarGlow} />
-            <div className="hdud-profile-hero-avatar-wrap" style={ui.heroAvatarWrap}>
-              {avatarPreview ? (
-                <img
-                  src={avatarPreview}
-                  alt={displayName}
-                  style={ui.heroAvatar}
-                />
-              ) : (
-                <div style={ui.heroInitials}>{initialsFromName(displayName)}</div>
-              )}
-            </div>
-          </div>
-
-          <div style={{ minWidth: 0 }}>
-            <div style={ui.eyebrow}>Perfil do autor HDUD</div>
-
-            <h1 className="hdud-profile-hero-title" style={ui.heroTitle}>
-              {displayName}
-            </h1>
-
-            <div style={ui.heroMeta}>
-              <span style={ui.metaPill}>Autor vivo</span>
-              {profileLocation ? <span style={ui.metaPill}>{profileLocation}</span> : null}
-              <span style={ui.metaPill}>{emailLine}</span>
-            </div>
-
-            <div style={ui.manifesto}>{heroManifest}</div>
-          </div>
-
-          <div className="hdud-profile-hero-actions" style={ui.heroActions}>
-            <button
-              className="hdud-btn"
-              onClick={onReset}
-              disabled={!dirty || saving || loading}
-              title="Desfazer alterações não salvas"
-            >
-              Desfazer
-            </button>
-
-            <button
-              className="hdud-btn hdud-btn-primary"
-              onClick={onSave}
-              disabled={saving || loading || !dirty}
-              title="Salvar perfil"
-            >
-              {saving ? "Salvando..." : "Salvar perfil"}
-            </button>
-
-            <div style={ui.heroActionHint}>
-              {dirty ? "Alterações pendentes no cartão vivo." : "Presença sincronizada."}
-            </div>
-          </div>
-        </div>
-      </section>
 
       {error ? <StatusMessage kind="danger">{error}</StatusMessage> : null}
       {uploadError ? <StatusMessage kind="danger">{uploadError}</StatusMessage> : null}
@@ -1043,13 +972,37 @@ export default function ProfilePage() {
       ) : (
         <div className="hdud-profile-layout" style={ui.layout}>
           <main style={ui.card}>
-            <div style={ui.sectionHead}>
-              <div>
+            <div className="hdud-profile-section-head" style={ui.sectionHead}>
+              <div style={{ minWidth: 0 }}>
                 <div style={ui.eyebrow}>Identidade pública</div>
                 <h2 style={ui.sectionTitle}>A forma como sua história encontra o mundo</h2>
                 <p style={ui.sectionText}>
                   Nome, localização e bio formam a camada pública da sua presença narrativa.
                 </p>
+              </div>
+
+              <div className="hdud-profile-actions" style={ui.profileActions}>
+                <button
+                  className="hdud-btn"
+                  onClick={onReset}
+                  disabled={!dirty || saving || loading}
+                  title="Desfazer alterações não salvas"
+                >
+                  Desfazer
+                </button>
+
+                <button
+                  className="hdud-btn hdud-btn-primary"
+                  onClick={onSave}
+                  disabled={saving || loading || !dirty}
+                  title="Salvar perfil"
+                >
+                  {saving ? "Salvando..." : "Salvar perfil"}
+                </button>
+
+                <div className="hdud-profile-action-hint" style={ui.profileActionHint}>
+                  {dirty ? "Alterações pendentes no perfil." : "Presença sincronizada."}
+                </div>
               </div>
             </div>
 
@@ -1160,6 +1113,7 @@ export default function ProfilePage() {
                         width: "100%",
                         height: "100%",
                         objectFit: "cover",
+                        objectPosition: "center center",
                         display: "block",
                       }}
                     />
@@ -1239,6 +1193,6 @@ export default function ProfilePage() {
           </aside>
         </div>
       )}
-    </div>
+    </IdentityPage>
   );
 }

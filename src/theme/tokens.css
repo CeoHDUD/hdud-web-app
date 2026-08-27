@@ -1,0 +1,162 @@
+/* C:\HDUD_DATA\hdud-web-app\src\theme\tokens.css */
+
+﻿/* C:\HDUD_DATA\hdud-web-app\src\styles\global.css */
+
+/**
+ * HDUD Design System V4 — Tokens Foundation
+ * Fonte única de verdade sem dependência de tela
+ */
+
+:root {
+  /* Core surfaces */
+  --hdud-bg: #ffffff;
+  --hdud-surface: rgba(255, 255, 255, 0.92);
+  --hdud-surface-2: rgba(255, 255, 255, 0.84);
+  --hdud-card: var(--hdud-surface);
+
+  /* Typography colors */
+  --hdud-text: rgba(15, 23, 42, 0.95);
+  --hdud-muted: rgba(15, 23, 42, 0.62);
+
+  /* Borders / hover */
+  --hdud-border: rgba(15, 23, 42, 0.12);
+  --hdud-hover: rgba(15, 23, 42, 0.06);
+
+  /* Accent / primary */
+  --hdud-accent-bg: rgba(60, 120, 255, 0.14);
+  --hdud-accent-border: rgba(60, 120, 255, 0.30);
+
+  --hdud-primary-bg: rgba(20, 30, 50, 0.95);
+  --hdud-primary-text: #ffffff;
+
+  /* Focus */
+  --hdud-focus: rgba(60, 120, 255, 0.55);
+
+  /* Feedback */
+  --hdud-success-bg: rgba(0, 200, 120, 0.10);
+  --hdud-success-border: rgba(0, 200, 120, 0.28);
+  --hdud-danger-bg: rgba(255, 60, 60, 0.10);
+  --hdud-danger-border: rgba(255, 60, 60, 0.26);
+  --hdud-warn-bg: rgba(255, 165, 0, 0.12);
+  --hdud-warn-border: rgba(255, 165, 0, 0.28);
+
+  /* Shadows (tiers) — B2: mais suaves */
+  --hdud-shadow-0: 0 0 0 rgba(0, 0, 0, 0); /* silencioso de verdade */
+  --hdud-shadow-1: 0 6px 18px rgba(15, 23, 42, 0.08);
+  --hdud-shadow-2: 0 12px 32px rgba(15, 23, 42, 0.12);
+  --hdud-shadow-3: 0 22px 70px rgba(15, 23, 42, 0.16);
+
+  /* Derived */
+  --hdud-elev-0: color-mix(in srgb, var(--hdud-surface) 100%, transparent);
+  --hdud-elev-1: color-mix(in srgb, var(--hdud-surface) 86%, transparent);
+  --hdud-elev-2: color-mix(in srgb, var(--hdud-surface) 72%, transparent);
+
+  --hdud-line-subtle: color-mix(in srgb, var(--hdud-border) 60%, transparent);
+  --hdud-glow: color-mix(in srgb, var(--hdud-accent-border) 55%, transparent);
+
+  /* Aux */
+  --hdud-selection-bg: var(--hdud-accent-bg);
+  --hdud-selection-text: var(--hdud-text);
+
+  --hdud-focus-ring: color-mix(in srgb, var(--hdud-focus) 62%, transparent);
+  --hdud-focus-shadow: 0 0 0 3px color-mix(in srgb, var(--hdud-focus) 25%, transparent);
+
+  --hdud-scrollbar-track: transparent;
+  --hdud-scrollbar-thumb: color-mix(in srgb, var(--hdud-muted) 35%, transparent);
+  --hdud-scrollbar-thumb-hover: color-mix(in srgb, var(--hdud-muted) 52%, transparent);
+
+  --hdud-page-pad: 18px;
+  --hdud-topbar-h: 56px;
+
+  /* =========================================================
+     DASHBOARD KIT (B2) — mais leve / menos “névoa”
+     ========================================================= */
+
+  /* inks (reduzidos) */
+  --hdud-dash-ink10: color-mix(in srgb, var(--hdud-text) 8%, transparent);
+  --hdud-dash-ink14: color-mix(in srgb, var(--hdud-text) 11%, transparent);
+  --hdud-dash-ink18: color-mix(in srgb, var(--hdud-text) 14%, transparent);
+  --hdud-dash-ink24: color-mix(in srgb, var(--hdud-text) 17%, transparent);
+  --hdud-dash-ink30: color-mix(in srgb, var(--hdud-text) 20%, transparent);
+  --hdud-dash-ink42: color-mix(in srgb, var(--hdud-text) 26%, transparent);
+  --hdud-dash-ink60: color-mix(in srgb, var(--hdud-text) 32%, transparent);
+
+  /* lines */
+  --hdud-dash-line-soft: color-mix(in srgb, var(--hdud-border) 62%, transparent);
+  --hdud-dash-line-hard: color-mix(in srgb, var(--hdud-border) 95%, transparent);
+
+  /* warmth/live (contido) */
+  --hdud-dash-warmth: color-mix(in srgb, var(--hdud-warn-border) 60%, transparent);
+  --hdud-dash-warmth-bg: color-mix(in srgb, var(--hdud-warn-bg) 70%, transparent);
+
+  --hdud-dash-live: color-mix(in srgb, var(--hdud-success-border) 72%, transparent);
+  --hdud-dash-live-glow: color-mix(in srgb, var(--hdud-success-border) 40%, transparent);
+  --hdud-dash-live-dot-shadow: 0 0 14px var(--hdud-dash-live-glow);
+
+  /* hover (menos agressivo) */
+  --hdud-dash-hover-shadow: var(--hdud-shadow-2);
+  --hdud-dash-active-shadow: var(--hdud-shadow-1);
+  --hdud-dash-mini-hover-shadow: var(--hdud-shadow-1);
+  --hdud-dash-hover-border: color-mix(in srgb, var(--hdud-border) 85%, transparent);
+
+  /* divider */
+  --hdud-dash-divider: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--hdud-border) 0%, transparent),
+    color-mix(in srgb, var(--hdud-border) 80%, transparent),
+    color-mix(in srgb, var(--hdud-border) 0%, transparent)
+  );
+
+  /* page bg */
+  --hdud-dash-page-bg: radial-gradient(1100px 620px at 18% 4%, var(--hdud-dash-ink14) 0%, var(--hdud-dash-ink10) 55%),
+    linear-gradient(180deg, var(--hdud-dash-ink10), transparent);
+
+  /* blocks */
+  --hdud-dash-composer-bg: radial-gradient(900px 420px at 25% 20%, var(--hdud-dash-warmth-bg) 0%, transparent 60%),
+    linear-gradient(180deg, var(--hdud-dash-ink18), transparent);
+
+  /* ✅ B2: manifesto NÃO escurece o topo — usa surfaces */
+  --hdud-dash-manifesto-bg:
+    radial-gradient(1200px 520px at 18% 18%, var(--hdud-dash-warmth-bg) 0%, transparent 58%),
+    radial-gradient(900px 420px at 92% 10%, var(--hdud-dash-live-glow) 0%, transparent 66%),
+    linear-gradient(180deg, var(--hdud-surface), var(--hdud-surface-2));
+
+  /* manifesto overlays (B2) — leves */
+  --hdud-dash-manifesto-before: radial-gradient(900px 380px at 12% 18%, color-mix(in srgb, var(--hdud-warn-bg) 55%, transparent) 0%, transparent 60%),
+    radial-gradient(900px 380px at 88% 12%, color-mix(in srgb, var(--hdud-success-bg) 35%, transparent) 0%, transparent 62%),
+    linear-gradient(180deg, color-mix(in srgb, var(--hdud-text) 14%, transparent), transparent 60%, transparent);
+  --hdud-dash-manifesto-before-opacity: 0.30;
+
+  --hdud-dash-manifesto-after: repeating-linear-gradient(
+    0deg,
+    color-mix(in srgb, var(--hdud-border) 20%, transparent),
+    color-mix(in srgb, var(--hdud-border) 20%, transparent) 1px,
+    transparent 2px,
+    transparent 7px
+  );
+  --hdud-dash-manifesto-after-opacity: 0.05;
+
+  --hdud-dash-title-shadow: 0 14px 52px color-mix(in srgb, var(--hdud-text) 32%, transparent);
+
+  font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif;
+  line-height: 1.5;
+  font-weight: 400;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+
+/* =========================================================
+   AUTH CONTRACT — identidade oficial congelada
+   ========================================================= */
+:root {
+  --hdud-auth-gold-deep: #b49a73;
+  --hdud-auth-gold: #d5ba89;
+  --hdud-auth-gold-light: #ecd39d;
+  --hdud-auth-blue-deep: #0b4f8a;
+  --hdud-auth-blue: #5a98ca;
+  --hdud-auth-blue-light: #8cb8dd;
+  --hdud-auth-paper: #fffaf2;
+  --hdud-danger-text: color-mix(in srgb, #8b1e2d 84%, var(--hdud-text));
+}

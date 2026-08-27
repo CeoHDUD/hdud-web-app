@@ -1,0 +1,40 @@
+/* C:\HDUD_DATA\hdud-web-app\src\theme\palettes\origem.css */
+
+/* Paleta 1 — ORIGEM (default oficial HDUD) */
+html[data-hdud-palette="origem"] {
+  color-scheme: light;
+
+  --hdud-bg: #f7efe4;
+  --hdud-surface: rgba(255, 252, 247, 0.92);
+  --hdud-surface-2: rgba(252, 247, 239, 0.84);
+  --hdud-card: var(--hdud-surface);
+
+  --hdud-text: #0e172a;
+  --hdud-muted: rgba(15, 23, 42, 0.62);
+  --hdud-border: rgba(15, 23, 42, 0.12);
+  --hdud-hover: rgba(11, 49, 91, 0.055);
+
+  /* Origem = creme + dourado editorial + azul profundo. ZERO verde. */
+  --hdud-accent-bg: rgba(200, 154, 71, 0.16);
+  --hdud-accent-border: rgba(200, 154, 71, 0.44);
+  --hdud-primary-bg: #0b315b;
+  --hdud-primary-text: #fffdf8;
+  --hdud-focus: rgba(200, 154, 71, 0.58);
+
+  --hdud-success-bg: rgba(11, 49, 91, 0.10);
+  --hdud-success-border: rgba(11, 49, 91, 0.28);
+  --hdud-warn-bg: rgba(200, 154, 71, 0.16);
+  --hdud-warn-border: rgba(200, 154, 71, 0.38);
+  --hdud-danger-bg: rgba(178, 64, 64, 0.10);
+  --hdud-danger-border: rgba(178, 64, 64, 0.26);
+
+  --hdud-shadow-0: 0 0 0 rgba(0,0,0,0);
+  --hdud-shadow-1: 0 10px 26px rgba(15, 23, 42, 0.075);
+  --hdud-shadow-2: 0 20px 54px rgba(15, 23, 42, 0.105);
+  --hdud-shadow-3: 0 34px 96px rgba(15, 23, 42, 0.14);
+
+  --hdud-light-narrative: radial-gradient(720px 360px at 50% 0%, rgba(255,255,255,0.38), transparent 72%);
+  --hdud-scrollbar-thumb: rgba(11, 49, 91, 0.24);
+  --hdud-scrollbar-thumb-hover: rgba(11, 49, 91, 0.38);
+}
+
